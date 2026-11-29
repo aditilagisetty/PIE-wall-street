@@ -9,11 +9,11 @@
  * Every command moves BOTH servos to the same angle.
  *
  * Wiring:
- *   Servo 1 signal -> pin D9
- *   Servo 2 signal -> pin D10
- *   Power -> separate 5-7.4 V battery (not the Arduino 5V pin),
+ *   Servo 1 signal -> Teensy pin 4
+ *   Servo 2 signal -> Teensy pin 5
+ *   Power -> separate 5-7.4 V battery (not the Teensy),
  *            big enough for both servos
- *   Connect the battery ground to Arduino GND
+ *   Connect the battery ground to Teensy GND
  *
  * Trim: if the two gimbals don't line up (the horns rarely fit at exactly
  * the same spot), add a small offset to one servo:
@@ -40,7 +40,7 @@
 #include <Servo.h>
 
 const int NUM_SERVOS = 2;
-const int SERVO_PINS[NUM_SERVOS] = {9, 10};
+const int SERVO_PINS[NUM_SERVOS] = {4, 5};   // Teensy pins (gimbal 1, gimbal 2)
 
 // Pulse widths for the servo (500-2500 us covers 300 degrees)
 const int   PULSE_MIN_US    = 500;

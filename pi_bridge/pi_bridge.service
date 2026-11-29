@@ -1,0 +1,14 @@
+[Unit]
+Description=Wall Street car: Wi-Fi <-> Teensy UART bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/pi/pi_bridge/pi_bridge.py
+Restart=always
+RestartSec=2
+User=pi
+SupplementaryGroups=dialout
+
+[Install]
+WantedBy=multi-user.target

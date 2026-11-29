@@ -4,7 +4,13 @@ Rig Control: laptop app for the test rig.
 Control the props and gimbals, see live graphs, and save runs to CSV.
 There's no RPM sensor: RPM, thrust and amps are estimated from throttle
 using T-Motor's test table below.
-Needs test_rig.ino on the Arduino.
+Needs test_rig.ino on the Teensy 4.0.
+
+Connect two ways (pick in the Port list):
+    USB             the Teensy's USB port (COMx).
+    Wi-Fi: Pi ...   through the Raspberry Pi on the car (pi_bridge/pi_bridge.py
+                    must be running on it). Set PI_HOST below to the Pi's
+                    name or IP address.
 
 Install once:
     pip install pyserial matplotlib numpy
@@ -31,12 +37,15 @@ Keyboard controls (click on the app window first so it gets your key presses):
                     If the gimbals are at different angles, both move by the
                     same amount (the gap between them stays).
 
+    W / S           Hold to move both gimbals' 2nd axis (W = positive,
+                    S = negative), TILT_RATE degrees per second. Shift = slow.
+
     Q / E           Hold to steer the front wheels (Q = negative, E = positive),
                     STEER_RATE degrees per second. Hold Shift too for slow.
 
     C               Center the steering (wheels straight, 0).
 
-    L               Level the gimbals (tilt back to 0).
+    L               Level the gimbals (both axes back to 0).
 
     R               Start recording to a CSV file in the logs folder.
                     Press R again to stop and save.
@@ -54,10 +63,14 @@ Power modes (pick one above the power slider):
 Gimbal sliders:
     "Both gimbals" moves both to the same angle.
     "Gimbal 1" and "Gimbal 2" move just that one.
-    Same angle = both props tilt the same way. The Arduino flips gimbal 2
+    Same angle = both props tilt the same way. The Teensy flips gimbal 2
     for you, since it's mounted on the other side of the car.
 To go to an exact value, type it in the box next to the slider and press
-Enter (or Set). The Arduino glides there smoothly; it never jumps.
+Enter (or Set). The Teensy glides there smoothly; it never jumps.
+
+2nd axis (one more servo per gimbal):
+    "2nd axis: both gimbals" moves both 2nd-axis servos to the same angle.
+    The Teensy flips gimbal 2's 2nd axis (AXIS2_DIR in test_rig.ino).
 
 Steering (front wheels):
     0 = straight, - turns one way, + turns the other
@@ -68,7 +81,7 @@ while recording (R or "Start recording").
 Gimbal zero (each gimbal set on its own):
     In the "Gimbal zero" box, type an angle for gimbal 1 or 2 and press Set
     (or Enter). The gimbal moves there, and that spot becomes its new 0.
-    -/+ nudge it by ZERO_STEP. The Arduino saves the zeros, so they stay
+    -/+ nudge it by ZERO_STEP. The Teensy saves the zeros, so they stay
     after unplugging. The tilt slider and keys still move both gimbals
     together, measured from each one's zero.
     Angles here are degrees from the servo's middle (1500 us).
@@ -79,6 +92,7 @@ Gimbal zero (each gimbal set on its own):
 import csv
 import os
 import queue
+import socket
 import threading
 import time
 import tkinter as tk
@@ -96,9 +110,13 @@ from matplotlib.figure import Figure
 # Settings 
 
 BAUD = 115200
+PI_HOST = "raspberrypi.local"      # the Pi's hostname or IP (for Wi-Fi)
+PI_PORT = 8765                     # same as TCP_PORT in pi_bridge.py
+WIFI_CHOICE = f"Wi-Fi: Pi at {PI_HOST}:{PI_PORT}"
 SEND_EVERY_MS = 20                 # how often to send commands
 MAX_THROTTLE_PCT = 40              # max throttle (raise later)
 GIMBAL_LIMIT_DEG = 150             # max tilt (servo does 300 deg total = +-150)
+AXIS2_LIMIT_DEG = 150              # max 2nd-axis angle (match test_rig.ino)
 PLOT_SECONDS = 30                  # seconds shown on the graphs
 PLOT_EVERY_MS = 400                # graph redraw (slower = smoother controls)
 LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
@@ -135,7 +153,8 @@ STEER_RATE = 60                    # degrees per second (Q / E keys)
 STEER_RATE_SLOW = 12
 KEY_TICK_MS = 15
 ZERO_STEP = 0.5                    # -/+ buttons in the zero box (deg)
-ZERO_NAMES = ["Gimbal 1", "Gimbal 2", "Steer 1", "Steer 2"]   # z 1..4 on the Arduino
+ZERO_NAMES = ["Gimbal 1", "Gimbal 2", "Steer 1", "Steer 2",    # z 1..6 on the Teensy
+              "G1 ax 2", "G2 ax 2"]
 
 
 _THR, _RPM, _THRUST, _AMPS = (np.array(col, dtype=float) for col in zip(*MOTOR_CURVE))
@@ -189,7 +208,7 @@ MODES = {
 
 
 class Link:
-    """Talks to the Arduino."""
+    """Talks to the Teensy."""
 
     def __init__(self, port):
         self.ser = serial.Serial(port, BAUD, timeout=0.1)
@@ -222,9 +241,52 @@ class Link:
             pass
 
 
+class NetLink:
+    """Talks to the Teensy over Wi-Fi, through pi_bridge.py on the Pi."""
+
+    def __init__(self, host, port):
+        self.sock = socket.create_connection((host, port), timeout=3)
+        self.sock.settimeout(None)
+        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.lines = queue.Queue()
+        self.running = True
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def _reader(self):
+        buf = b""
+        while self.running:
+            try:
+                data = self.sock.recv(4096)
+            except OSError:
+                data = b""
+            if not data:
+                if self.running:
+                    self.lines.put(None)   # connection lost
+                return
+            buf += data
+            *done, buf = buf.split(b"\n")
+            for raw in done:
+                self.lines.put(raw.decode("ascii", errors="replace").strip())
+
+    def send(self, text):
+        try:
+            self.sock.sendall((text + "\n").encode("ascii"))
+            return True
+        except OSError:
+            return False
+
+    def close(self):
+        self.running = False
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
 # App
 
-FIELDS = ["time_s", "gimbal1_deg", "gimbal2_deg", "steer_deg", "throttle1_pct", "throttle2_pct",
+FIELDS = ["time_s", "gimbal1_deg", "gimbal2_deg", "axis2_1_deg", "axis2_2_deg",
+          "steer_deg", "throttle1_pct", "throttle2_pct",
           "esc1_us", "esc2_us", "armed",
           "rpm1_est", "rpm2_est",
           "thrust1_g_est", "thrust2_g_est", "amps1_est", "amps2_est"]
@@ -321,9 +383,17 @@ class App:
 
         self.tilt_lbl = ttk.Label(controls, text="0 deg")
         self.tilt_lbl.pack(anchor="w", pady=(4, 0))
-        ttk.Button(controls, text="Level gimbals", command=lambda: self.set_both(0)).pack(anchor="w", pady=(2, 10))
+        ttk.Button(controls, text="Level gimbals", command=self.level_gimbals).pack(anchor="w", pady=(2, 10))
 
-        # Steering: one angle for both front wheels (Arduino code mirror steer 2)
+        # 2nd axis: one angle for both gimbals' 2nd-axis servos (Teensy mirrors gimbal 2)
+        ttk.Label(controls, text="2nd axis: both gimbals (deg)").pack(anchor="w")
+        self.axis2_var = tk.DoubleVar(value=0)
+        ttk.Scale(controls, from_=-AXIS2_LIMIT_DEG, to=AXIS2_LIMIT_DEG, variable=self.axis2_var,
+                  orient="horizontal", length=240).pack(anchor="w")
+        self.axis2_entry_var = self._value_box(controls, self.set_axis2_from_box)
+        ttk.Label(controls, text="").pack(pady=(0, 4))
+
+        # Steering: one angle for both front wheels (Teensy code mirrors steer 2)
         ttk.Label(controls, text=f"Steering (deg, 0 = straight, max {STEER_LIMIT_DEG})").pack(anchor="w")
         self.steer_var = tk.DoubleVar(value=0)
         ttk.Scale(controls, from_=-STEER_LIMIT_DEG, to=STEER_LIMIT_DEG, variable=self.steer_var,
@@ -353,10 +423,11 @@ class App:
             "  A           arm props\n"
             "  Up/Down     hold: throttle up/down\n"
             "  Left/Right  hold: tilt\n"
+            "  W/S         hold: 2nd axis\n"
             "  Q/E         hold: steer\n"
             "  + Shift     slow, fine control\n"
             "  C           center steering\n"
-            "  L           level gimbals\n"
+            "  L           level gimbals (both axes)\n"
             "  R           record on/off")).pack(anchor="w")
 
         ttk.Separator(controls).pack(fill="x", pady=8)
@@ -377,6 +448,7 @@ class App:
         self.ax_angle.set_ylim(-GIMBAL_LIMIT_DEG - 5, GIMBAL_LIMIT_DEG + 5)
         self.l_g1, = self.ax_angle.plot([], [], label="gimbal 1")
         self.l_g2, = self.ax_angle.plot([], [], label="gimbal 2", linestyle="--")
+        self.l_a2, = self.ax_angle.plot([], [], label="2nd axis (g1)", linestyle="-.")
         self.l_st, = self.ax_angle.plot([], [], label="steering", linestyle=":")
         self.ax_angle.legend(loc="upper left", fontsize=8)
 
@@ -471,6 +543,16 @@ class App:
         if v is not None:
             self.steer_var.set(v)
 
+    def set_axis2_from_box(self):
+        v = self._read_box(self.axis2_entry_var, -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, "2nd axis")
+        if v is not None:
+            self.axis2_var.set(v)
+
+    def level_gimbals(self):
+        """Both axes of both gimbals back to 0."""
+        self.set_both(0)
+        self.axis2_var.set(0)
+
     def set_both(self, v):
         """Put both gimbals at the same angle."""
         v = min(GIMBAL_LIMIT_DEG, max(-GIMBAL_LIMIT_DEG, v))
@@ -488,8 +570,8 @@ class App:
             "<KeyPress-A>": self.arm,
             "<KeyPress-r>": self.toggle_record,
             "<KeyPress-R>": self.toggle_record,
-            "<KeyPress-l>": lambda: self.set_both(0),
-            "<KeyPress-L>": lambda: self.set_both(0),
+            "<KeyPress-l>": self.level_gimbals,
+            "<KeyPress-L>": self.level_gimbals,
             "<KeyPress-c>": lambda: self.steer_var.set(0),
             "<KeyPress-C>": lambda: self.steer_var.set(0),
         }
@@ -507,8 +589,8 @@ class App:
                 for widget in (self.root, self.port_box):   # port_box: don't let the dropdown grab arrows
                     widget.bind(f"<{mod}KeyPress-{key}>", lambda e, k=key: self._arrow(e, k, True))
                     widget.bind(f"<{mod}KeyRelease-{key}>", lambda e, k=key: self._arrow(e, k, False))
-        # Q / E: steer while held
-        for key in ("q", "e", "Q", "E"):
+        # Q / E: steer, W / S: 2nd axis, while held
+        for key in ("q", "e", "Q", "E", "w", "s", "W", "S"):
             name = key.lower()
             self.root.bind(f"<KeyPress-{key}>", lambda e, k=name: self._arrow(e, k, True))
             self.root.bind(f"<KeyRelease-{key}>", lambda e, k=name: self._arrow(e, k, False))
@@ -551,6 +633,11 @@ class App:
             for g in self.g_vars:
                 g.set(min(GIMBAL_LIMIT_DEG, max(-GIMBAL_LIMIT_DEG, g.get() + step)))
             self.tilt_var.set(sum(g.get() for g in self.g_vars) / 2)
+        ax2 = ("w" in self.held) - ("s" in self.held)
+        if ax2:
+            rate = TILT_RATE_SLOW if self.shift else TILT_RATE
+            v = self.axis2_var.get() + ax2 * rate * dt
+            self.axis2_var.set(min(AXIS2_LIMIT_DEG, max(-AXIS2_LIMIT_DEG, v)))
         steer = ("e" in self.held) - ("q" in self.held)
         if steer:
             rate = STEER_RATE_SLOW if self.shift else STEER_RATE
@@ -569,10 +656,10 @@ class App:
     def refresh_ports(self):
         ports = list(serial.tools.list_ports.comports())
         names = [f"{p.device} - {p.description}" for p in ports]
-        self.port_box["values"] = names
-        if names and not self.port_var.get():
-            # Pick the Arduino if we can spot it
-            pick = next((n for n in names if any(k in n for k in ("Arduino", "CH340", "USB"))), names[0])
+        self.port_box["values"] = names + [WIFI_CHOICE]
+        if not self.port_var.get():
+            # Pick the Teensy if we can spot it, else Wi-Fi
+            pick = next((n for n in names if any(k in n for k in ("Teensy", "USB"))), WIFI_CHOICE)
             self.port_var.set(pick)
 
     def toggle_connect(self):
@@ -582,17 +669,27 @@ class App:
         if not self.port_var.get():
             messagebox.showwarning("Rig Control", "Pick a port first.")
             return
-        port = self.port_var.get().split(" - ")[0]
-        try:
-            self.link = Link(port)
-        except serial.SerialException as e:
-            messagebox.showerror("Rig Control", f"Couldn't open {port}.\n\n{e}\n\n"
-                                 "Is the Serial Monitor (or another app) still using it?")
-            return
+        if self.port_var.get() == WIFI_CHOICE:
+            port = f"{PI_HOST}:{PI_PORT}"
+            try:
+                self.link = NetLink(PI_HOST, PI_PORT)
+            except OSError as e:
+                messagebox.showerror("Rig Control", f"Couldn't reach the Pi at {port}.\n\n{e}\n\n"
+                                     "Is the Pi on the same Wi-Fi, and is pi_bridge.py running?\n"
+                                     "Check PI_HOST at the top of rig_control.py.")
+                return
+        else:
+            port = self.port_var.get().split(" - ")[0]
+            try:
+                self.link = Link(port)
+            except serial.SerialException as e:
+                messagebox.showerror("Rig Control", f"Couldn't open {port}.\n\n{e}\n\n"
+                                     "Is the Serial Monitor (or another app) still using it?")
+                return
         self.t0_ms = None
         self.history.clear()
         self.connect_btn.configure(text="Disconnect")
-        self.log(f"connected to {port} (Arduino restarts, ~2 s)")
+        self.log(f"connected to {port}")
         self.root.focus_set()              # so the keys work right away
 
     def disconnect(self):
@@ -623,7 +720,7 @@ class App:
         self.log("STOP")
 
     def set_zero(self, i, nudge=0.0):
-        """Send zero i (gimbal 1, gimbal 2, steer 1, steer 2) to the Arduino (it saves it)."""
+        """Send zero i (gimbal 1, gimbal 2, steer 1, steer 2) to the Teensy (it saves it)."""
         if not self.link:
             self.log("connect first")
             return
@@ -657,7 +754,7 @@ class App:
     # Repeating jobs
 
     def tick_control(self):
-        """Read the sliders (keys move them too), send to the Arduino."""
+        """Read the sliders (keys move them too), send to the Teensy."""
         self.cmd_throttle = round(self.throttle_now(), 1)
         g1, g2 = (round(g.get(), 1) for g in self.g_vars)
         self.cmd_tilt = (g1 + g2) / 2
@@ -667,21 +764,22 @@ class App:
                                          f"~{estimate_rpm(t):.0f} RPM, {estimate_thrust_g(t):.0f} g")
         self.tilt_lbl.configure(text=f"gimbal 1: {g1:+.1f} deg    gimbal 2: {g2:+.1f} deg")
         steer = round(self.steer_var.get(), 1)
+        a2 = round(self.axis2_var.get(), 1)
 
         if self.link:
             t = self.cmd_throttle
-            self.link.send(f"s {g1} {g2} {t} {t} {steer}")
+            self.link.send(f"s {g1} {g2} {t} {t} {steer} {a2} {a2}")
         self.root.after(SEND_EVERY_MS, self.tick_control)
 
     def tick_read(self):
-        """Read what the Arduino sent."""
+        """Read what the Teensy sent."""
         while self.link:
             try:
                 line = self.link.lines.get_nowait()
             except queue.Empty:
                 break
             if line is None:
-                self.log("lost connection to the Arduino")
+                self.log("lost connection to the Teensy")
                 self.disconnect()
                 break
             if line.startswith("T,"):
@@ -695,19 +793,21 @@ class App:
 
     def on_telemetry(self, line):
         parts = line.split(",")
-        if len(parts) not in (7, 8):           # 8 = with steering
+        if len(parts) not in (7, 8, 10):       # 8 = with steering, 10 = with 2nd axis
             return
         try:
             ms = int(parts[1])
             g1, g2, t1, t2 = (float(x) for x in parts[2:6])
             armed = parts[6] == "1"
-            steer = float(parts[7]) if len(parts) == 8 else 0.0
+            steer = float(parts[7]) if len(parts) >= 8 else 0.0
+            a21, a22 = (float(x) for x in parts[8:10]) if len(parts) == 10 else (0.0, 0.0)
         except ValueError:
             return
         if self.t0_ms is None or ms < self.t0_ms:
             self.t0_ms = ms
         self.armed = armed
         row = {"time_s": (ms - self.t0_ms) / 1000.0, "gimbal1_deg": g1, "gimbal2_deg": g2,
+               "axis2_1_deg": a21, "axis2_2_deg": a22,
                "steer_deg": steer,
                "throttle1_pct": t1, "throttle2_pct": t2,
                "esc1_us": round(pct_to_us(t1)), "esc2_us": round(pct_to_us(t2)), "armed": int(armed),
@@ -730,7 +830,7 @@ class App:
 
     def on_zero(self, line):
         parts = line.split(":", 1)[1].split()
-        if len(parts) in (2, 4):               # 4 = gimbals + steering
+        if len(parts) in (2, 4, 6):            # 4 = + steering, 6 = + 2nd axis
             for var, val in zip(self.zero_vars, parts):
                 var.set(f"{float(val):g}")
 
@@ -744,6 +844,7 @@ class App:
             r = self.latest
             lines += ["",
                       f"gimbal 1/2: {r['gimbal1_deg']:+.1f} / {r['gimbal2_deg']:+.1f} deg",
+                      f"2nd axis:   {r['axis2_1_deg']:+.1f} / {r['axis2_2_deg']:+.1f} deg",
                       f"steering:   {r['steer_deg']:+.1f} deg",
                       f"throttle:   {r['throttle1_pct']:.1f} / {r['throttle2_pct']:.1f} %",
                       f"RPM est:    {r['rpm1_est']} / {r['rpm2_est']}",
@@ -772,6 +873,7 @@ class App:
             t = np.array([r["time_s"] for r in rows])
             self.l_g1.set_data(t, [r["gimbal1_deg"] for r in rows])
             self.l_g2.set_data(t, [r["gimbal2_deg"] for r in rows])
+            self.l_a2.set_data(t, [r["axis2_1_deg"] for r in rows])
             self.l_st.set_data(t, [r["steer_deg"] for r in rows])
             self.l_r1e.set_data(t, [r["rpm1_est"] for r in rows])
             self.l_r2e.set_data(t, [r["rpm2_est"] for r in rows])

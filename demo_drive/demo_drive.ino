@@ -9,21 +9,24 @@
  *
  * Change the numbers in "Demo settings" to tune it.
  *
- * Uses the same wiring and gimbal zeros as test_rig. Set the zeros with
- * test_rig + rig_control first; this sketch reads them from the Arduino.
+ * Board: Teensy 4.0. Uses the same wiring and zeros as test_rig. Set the
+ * zeros with test_rig + rig_control first; this sketch reads them from the
+ * Teensy. Steering is held straight and the 2nd gimbal axis is held at
+ * its zero the whole time.
  *
- * Wiring (same as test_rig):
- *   Gimbal 1 -> D9       Gimbal 2 -> D10
- *   ESC 1 signal -> D5   ESC 2 signal -> D6
- *   Nano power: UBEC 5 V -> Nano 5V pin, UBEC GND -> Nano GND (no USB needed)
- *   Optional STOP button: D7 to GND. Press it any time to stop the props.
+ * Wiring (Teensy pins, same as test_rig and wiring/wallstreet_wiring.kicad_sch):
+ *   ESC 1 signal -> 2    ESC 2 signal -> 3
+ *   Gimbal 1 -> 4        Gimbal 2 -> 5
+ *   Gimbal 1 axis 2 -> 6 Gimbal 2 axis 2 -> 7
+ *   Steer 1 -> 8         Steer 2 -> 9
+ *   Teensy power: 5 V buck (U3) -> Teensy VIN (no USB needed)
  *
  * SAFETY:
- *   - There's no laptop STOP. The kill switch (and the optional button) are
- *     your only stops. Keep a hand near the kill switch.
+ *   - There's no laptop STOP and no stop button. The kill switch is your only
+ *     stop. Keep a hand on it the whole time.
  *   - Test it first with the props OFF the motors.
  *   - Don't plug the battery in while uploading: the countdown starts as soon
- *     as the Arduino turns on.
+ *     as the Teensy turns on.
  */
 
 #include <Servo.h>
@@ -80,10 +83,11 @@ const float RAMP_DOWN_S = 1.0;
 
 // Hardware
 
-const int GIMBAL_PINS[2] = {9, 10};
-const int ESC_PINS[2]    = {5, 6};
-const int STOP_PIN       = 7;      // optional button to GND
-const int LED_PIN        = 13;     // the Nano's built-in LED
+const int ESC_PINS[2]    = {2, 3};
+const int GIMBAL_PINS[2] = {4, 5};
+const int AXIS2_PINS[2]  = {6, 7};
+const int STEER_PINS[2]  = {8, 9};
+const int LED_PIN        = 13;     // the Teensy's built-in LED
 
 const int GIMBAL_DIR[2] = {1, -1}; // gimbal 2 is on the other side of the car
 const float GIMBAL_LIMIT_DEG = 150.0;
@@ -96,29 +100,45 @@ const int   ESC_MIN_US = 1000, ESC_MAX_US = 2000;
 const int  EEPROM_ADDR = 0;
 const long EEPROM_MAGIC = 0x5A45524FL;
 struct SavedZeros { long magic; float zero[2]; };
+// Steering zeros: right after the gimbal zeros (same as test_rig)
+const int  STEER_EEPROM_ADDR = EEPROM_ADDR + sizeof(SavedZeros);
+const long STEER_EEPROM_MAGIC = 0x53544552L;
+const int  AXIS2_EEPROM_ADDR = STEER_EEPROM_ADDR + sizeof(SavedZeros);
+const long AXIS2_EEPROM_MAGIC = 0x41583220L;
 
 // ===== State =====
 
 Servo gimbals[2];
 Servo escs[2];
+Servo steers[2];
+Servo axis2s[2];
 float gimbalZero[2] = {0, 0};
+float steerZero[2]  = {0, 0};
+float axis2Zero[2]  = {0, 0};
 float tiltNow = 0, throttleNow = 0;
 bool stopped = false;
 
-void loadZeros() {
+void readZeros(int addr, long magic, float out[2]) {
   SavedZeros z;
-  EEPROM.get(EEPROM_ADDR, z);
-  bool ok = z.magic == EEPROM_MAGIC;
+  EEPROM.get(addr, z);
+  bool ok = z.magic == magic;
   for (int i = 0; i < 2; i++) ok = ok && !isnan(z.zero[i]) && fabs(z.zero[i]) <= 150.0;
-  for (int i = 0; i < 2; i++) gimbalZero[i] = ok ? z.zero[i] : 0;
+  for (int i = 0; i < 2; i++) out[i] = ok ? z.zero[i] : 0;
+}
+
+void loadZeros() {
+  readZeros(EEPROM_ADDR, EEPROM_MAGIC, gimbalZero);
+  readZeros(STEER_EEPROM_ADDR, STEER_EEPROM_MAGIC, steerZero);
+  readZeros(AXIS2_EEPROM_ADDR, AXIS2_EEPROM_MAGIC, axis2Zero);
+}
+
+void writeServo(Servo &s, float deg) {
+  int us = (int)(SERVO_CENTER_US + deg * SERVO_US_PER_DEG + 0.5);
+  s.writeMicroseconds(constrain(us, SERVO_MIN_US, SERVO_MAX_US));
 }
 
 void writeGimbals() {
-  for (int i = 0; i < 2; i++) {
-    float deg = gimbalZero[i] + GIMBAL_DIR[i] * tiltNow;
-    int us = (int)(SERVO_CENTER_US + deg * SERVO_US_PER_DEG + 0.5);
-    gimbals[i].writeMicroseconds(constrain(us, SERVO_MIN_US, SERVO_MAX_US));
-  }
+  for (int i = 0; i < 2; i++) writeServo(gimbals[i], gimbalZero[i] + GIMBAL_DIR[i] * tiltNow);
 }
 
 void writeEscs() {
@@ -161,10 +181,6 @@ float rampThrottle(float now, float target, float dtS) {
   return now + constrain(target - now, -maxStep, maxStep);
 }
 
-bool stopPressed() {
-  return digitalRead(STOP_PIN) == LOW;
-}
-
 // Props off for good (until power cycle)
 void stopForever() {
   stopped = true;
@@ -172,12 +188,10 @@ void stopForever() {
   writeEscs();
 }
 
-// Keep outputs updated and watch the stop button for this long.
-// Returns false if stopped.
-bool runFor(unsigned long ms, float tiltTarget, float throttleTarget) {
+// Keep outputs updated for this long
+void runFor(unsigned long ms, float tiltTarget, float throttleTarget) {
   unsigned long start = millis(), last = start;
   while (millis() - start < ms) {
-    if (stopPressed()) { stopForever(); return false; }
     unsigned long now = millis();
     float dtS = (now - last) / 1000.0;
     last = now;
@@ -189,12 +203,10 @@ bool runFor(unsigned long ms, float tiltTarget, float throttleTarget) {
     digitalWrite(LED_PIN, throttleNow > 0 ? HIGH : LOW);   // LED on = props spinning
     delay(5);
   }
-  return true;
 }
 
 void setup() {
   Serial.begin(115200);          // optional: messages if USB is plugged in
-  pinMode(STOP_PIN, INPUT_PULLUP);
   pinMode(LED_PIN, OUTPUT);
 
   // Props off first. ESCs also need to see "off" for a few seconds to arm.
@@ -204,13 +216,20 @@ void setup() {
   loadZeros();
   for (int i = 0; i < 2; i++) gimbals[i].attach(GIMBAL_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
   writeGimbals();
+  for (int i = 0; i < 2; i++) {                  // 2nd axis at its zero
+    axis2s[i].attach(AXIS2_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
+    writeServo(axis2s[i], axis2Zero[i]);
+  }
+  for (int i = 0; i < 2; i++) {                  // wheels straight
+    steers[i].attach(STEER_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
+    writeServo(steers[i], steerZero[i]);
+  }
 
   Serial.println(F("# demo: countdown"));
 
   // Countdown: slow blink, then fast blink for the last 3 s
   unsigned long start = millis();
   while (millis() - start < COUNTDOWN_MS) {
-    if (stopPressed()) { stopForever(); Serial.println(F("# demo: stopped")); return; }
     unsigned long left = COUNTDOWN_MS - (millis() - start);
     int period = left < 3000 ? 150 : 500;
     digitalWrite(LED_PIN, (millis() / period) % 2);
@@ -220,10 +239,7 @@ void setup() {
   for (int i = 0; i < NUM_STEPS; i++) {
     Serial.print(F("# demo: step ")); Serial.println(i + 1);
     Serial.print(F("#   throttle % = ")); Serial.println(stepThrottle(STEPS[i].power));
-    if (!runFor(STEPS[i].ms, STEPS[i].tilt, stepThrottle(STEPS[i].power))) {
-      Serial.println(F("# demo: stopped"));
-      return;
-    }
+    runFor(STEPS[i].ms, STEPS[i].tilt, stepThrottle(STEPS[i].power));
   }
 
   stopForever();
