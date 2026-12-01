@@ -1,32 +1,37 @@
 {
     "configurations": [
         {
-            "name": "Arduino",
-            "compilerPath": "${env:LOCALAPPDATA}/Arduino15/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-g++.exe",
+            "name": "Teensy 4.0",
+            "compilerPath": "${env:LOCALAPPDATA}/Arduino15/packages/teensy/tools/teensy-compile/15.2.1/arm/bin/arm-none-eabi-g++.exe",
             "compilerArgs": [
-                "-mmcu=atmega328p"
+                "-mcpu=cortex-m7",
+                "-mfloat-abi=hard",
+                "-mfpu=fpv5-d16",
+                "-mthumb"
             ],
-            "intelliSenseMode": "gcc-x86",
+            "intelliSenseMode": "gcc-arm",
             "includePath": [
-                "${env:LOCALAPPDATA}/Arduino15/packages/arduino/hardware/avr/1.8.7/cores/arduino",
-                "${env:LOCALAPPDATA}/Arduino15/packages/arduino/hardware/avr/1.8.7/variants/standard",
-                "${env:LOCALAPPDATA}/Arduino15/packages/arduino/hardware/avr/1.8.7/libraries/**",
-                "${env:LOCALAPPDATA}/Arduino15/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/avr/include",
-                "${env:LOCALAPPDATA}/Arduino15/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/lib/gcc/avr/7.3.0/include",
-                "${env:USERPROFILE}/Documents/Arduino/libraries/**"
+                "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/cores/teensy4",
+                "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/Servo",
+                "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/EEPROM",
+                "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/Wire",
+                "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/**"
             ],
             "forcedInclude": [
-                "${env:LOCALAPPDATA}/Arduino15/packages/arduino/hardware/avr/1.8.7/cores/arduino/Arduino.h"
+                "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/cores/teensy4/Arduino.h"
             ],
             "defines": [
                 "ARDUINO=10819",
-                "ARDUINO_AVR_UNO",
+                "ARDUINO_TEENSY40",
                 "ARDUINO_ARCH_AVR",
-                "F_CPU=16000000L",
-                "__AVR_ATmega328P__"
+                "TEENSYDUINO=162",
+                "__IMXRT1062__",
+                "F_CPU=600000000",
+                "USB_SERIAL",
+                "LAYOUT_US_ENGLISH"
             ],
-            "cStandard": "c11",
-            "cppStandard": "c++11"
+            "cStandard": "gnu11",
+            "cppStandard": "gnu++17"
         }
     ],
     "version": 4

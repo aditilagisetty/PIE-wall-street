@@ -190,7 +190,7 @@ struct SavedZeros {
   float zero[2];
 };
 
-// Steering zeros are saved right after the gimbal zeros (demo_drive only reads the gimbal ones)
+// Steering zeros are saved right after the gimbal zeros
 const int  STEER_EEPROM_ADDR = EEPROM_ADDR + sizeof(SavedZeros);
 const long STEER_EEPROM_MAGIC = 0x53544552L;  // "STER"
 // 2nd-axis zeros right after the steering zeros

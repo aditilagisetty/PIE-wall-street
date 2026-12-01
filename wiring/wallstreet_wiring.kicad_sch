@@ -10,7 +10,7 @@
 		(rev "F")
 		(comment 1 "Power: 6S LiPo, 1x AOICRIE LM2596 buck at 5.1 V (Teensy, Pi, servos)")
 		(comment 2 "Control: laptop -> Wi-Fi -> Pi Zero 2 W -> UART -> Teensy 4.0")
-		(comment 3 "Firmware: test_rig.ino / demo_drive.ino (Teensy 4.0), pi_bridge.py (Pi)")
+		(comment 3 "Firmware: test_rig.ino (Teensy 4.0), pi_bridge.py (Pi)")
 	)
 	(lib_symbols
 		(symbol "wallstreet:ESC"
@@ -7519,7 +7519,7 @@
 		)
 		(uuid "e8354d63-09d0-41af-a549-3a456df2bed1")
 	)
-	(text "Firmware: test_rig/test_rig.ino on the Teensy (demo_drive.ino for demos).\nLaptop runs rig_control.py: Wi-Fi to the Pi (pi_bridge/pi_bridge.py),\nor a USB cable straight to the Teensy. Pi talks to the Teensy over\nUART (Serial3, 115200 baud, 3.3 V both sides)."
+	(text "Firmware: test_rig/test_rig.ino on the Teensy.\nLaptop runs rig_control.py: Wi-Fi to the Pi (pi_bridge/pi_bridge.py),\nor a USB cable straight to the Teensy. Pi talks to the Teensy over\nUART (Serial3, 115200 baud, 3.3 V both sides)."
 		(exclude_from_sim no)
 		(at 330.2 40.64 0)
 		(effects

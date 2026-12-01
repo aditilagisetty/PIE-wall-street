@@ -1,6 +1,6 @@
 {
-    "sketch": "gimbal_sweep/gimbal_sweep.ino",
-    "board": "arduino:avr:uno",
-    "programmer": "arduino:avrisp",
-    "output": "build"
+    "sketch": "test_rig/test_rig.ino",
+    "board": "teensy:avr:teensy40",
+    "output": "build",
+    "programmer": "arduino:avrisp"
 }
