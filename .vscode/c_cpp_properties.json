@@ -15,7 +15,9 @@
                 "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/Servo",
                 "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/EEPROM",
                 "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/Wire",
-                "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/**"
+                "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/libraries/**",
+                "${env:USERPROFILE}/Documents/Arduino/libraries/ICM45686/src",
+                "${env:USERPROFILE}/Documents/Arduino/libraries/ICM45686/src/**"
             ],
             "forcedInclude": [
                 "${env:LOCALAPPDATA}/Arduino15/packages/teensy/hardware/avr/1.62.0/cores/teensy4/Arduino.h"

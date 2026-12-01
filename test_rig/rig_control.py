@@ -92,6 +92,7 @@ Gimbal zero (each gimbal set on its own):
 """
 
 import csv
+import math
 import os
 import queue
 import socket
@@ -291,7 +292,8 @@ FIELDS = ["time_s", "gimbal1_deg", "gimbal2_deg", "axis2_1_deg", "axis2_2_deg",
           "steer_deg", "throttle1_pct", "throttle2_pct",
           "esc1_us", "esc2_us", "armed",
           "rpm1_est", "rpm2_est",
-          "thrust1_g_est", "thrust2_g_est", "amps1_est", "amps2_est"]
+          "thrust1_g_est", "thrust2_g_est", "amps1_est", "amps2_est",
+          "pitch_deg", "roll_deg", "yaw_deg"]
 
 
 class App:
@@ -430,9 +432,11 @@ class App:
             "  + Shift     slow, fine control\n"
             "  C           center steering\n"
             "  L           level gimbals (both axes)\n"
+            "  I           zero IMU (hold still 1 s)\n"
             "  R           record on/off")).pack(anchor="w")
 
         ttk.Separator(controls).pack(fill="x", pady=8)
+        ttk.Button(controls, text="Zero IMU (pitch / roll / yaw)", command=self.zero_imu).pack(anchor="w", pady=(0, 6))
         self.status_lbl = ttk.Label(controls, text="", justify="left", font=("Consolas", 10))
         self.status_lbl.pack(anchor="w")
 
@@ -576,6 +580,8 @@ class App:
             "<KeyPress-L>": self.level_gimbals,
             "<KeyPress-c>": lambda: self.steer_var.set(0),
             "<KeyPress-C>": lambda: self.steer_var.set(0),
+            "<KeyPress-i>": self.zero_imu,
+            "<KeyPress-I>": self.zero_imu,
         }
         for key, action in keys.items():
             if key == "<Escape>":
@@ -721,6 +727,17 @@ class App:
             self.link.send("x")
         self.log("STOP")
 
+    def zero_imu(self):
+        """Make the car's current pitch, roll and yaw = 0 (Teensy measures for 1 s; keep it still)."""
+        if not self.link:
+            self.log("connect first")
+            return
+        if self.armed:
+            messagebox.showwarning("Rig Control", "Stop the props before zeroing the IMU.")
+            return
+        self.link.send("i")
+        self.root.focus_set()
+
     def set_zero(self, i, nudge=0.0):
         """Send zero i (gimbal 1, gimbal 2, steer 1, steer 2) to the Teensy (it saves it)."""
         if not self.link:
@@ -795,14 +812,15 @@ class App:
 
     def on_telemetry(self, line):
         parts = line.split(",")
-        if len(parts) not in (7, 8, 10):       # 8 = with steering, 10 = with 2nd axis
+        if len(parts) not in (7, 8, 10, 13):   # 8 = + steering, 10 = + 2nd axis, 13 = + IMU
             return
         try:
             ms = int(parts[1])
             g1, g2, t1, t2 = (float(x) for x in parts[2:6])
             armed = parts[6] == "1"
             steer = float(parts[7]) if len(parts) >= 8 else 0.0
-            a21, a22 = (float(x) for x in parts[8:10]) if len(parts) == 10 else (0.0, 0.0)
+            a21, a22 = (float(x) for x in parts[8:10]) if len(parts) >= 10 else (0.0, 0.0)
+            pitch, roll, yaw = (float(x) for x in parts[10:13]) if len(parts) == 13 else (math.nan,) * 3
         except ValueError:
             return
         if self.t0_ms is None or ms < self.t0_ms:
@@ -815,7 +833,8 @@ class App:
                "esc1_us": round(pct_to_us(t1)), "esc2_us": round(pct_to_us(t2)), "armed": int(armed),
                "rpm1_est": round(estimate_rpm(t1)), "rpm2_est": round(estimate_rpm(t2)),
                "thrust1_g_est": round(estimate_thrust_g(t1)), "thrust2_g_est": round(estimate_thrust_g(t2)),
-               "amps1_est": round(estimate_amps(t1), 2), "amps2_est": round(estimate_amps(t2), 2)}
+               "amps1_est": round(estimate_amps(t1), 2), "amps2_est": round(estimate_amps(t2), 2),
+               "pitch_deg": pitch, "roll_deg": roll, "yaw_deg": yaw}
         self.latest = row
         self.history.append(row)
         self.plot_dirty = True
@@ -844,7 +863,13 @@ class App:
         ]
         if self.latest:
             r = self.latest
-            lines += ["",
+            if math.isnan(r["pitch_deg"]):
+                imu = ["IMU:        not ready"]
+            else:
+                imu = [f"pitch:      {r['pitch_deg']:+6.1f} deg  (+ = nose up)",
+                       f"roll:       {r['roll_deg']:+6.1f} deg  (+ = right down)",
+                       f"yaw:        {r['yaw_deg']:+6.1f} deg  (drifts)"]
+            lines += [""] + imu + ["",
                       f"gimbal 1/2: {r['gimbal1_deg']:+.1f} / {r['gimbal2_deg']:+.1f} deg",
                       f"2nd axis:   {r['axis2_1_deg']:+.1f} / {r['axis2_2_deg']:+.1f} deg",
                       f"steering:   {r['steer_deg']:+.1f} deg",

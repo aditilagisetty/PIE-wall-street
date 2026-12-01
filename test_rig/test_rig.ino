@@ -43,6 +43,15 @@
  *   z               print all zeros
  *   Zeros are saved on the Teensy, so they stay after unplugging.
  *   All other angles are measured from these zeros.
+ *   i               zero the IMU: hold the car still and level for 1 s.
+ *                   Pitch, roll and yaw all become 0 here. The pitch/roll zero
+ *                   is saved; yaw starts at 0 on every power-up.
+ *
+ * IMU (ICM-45686 on I2C, 0x68 or 0x69, found automatically):
+ *   pitch + = nose up, roll + = right side down, yaw + = turned left.
+ *   Pitch and roll come from gyro + gravity, so they don't drift.
+ *   Yaw is gyro only (no compass): it drifts slowly. Re-zero with "i".
+ *   If pitch and roll come out swapped or backwards, fix IMU_AXIS / IMU_SIGN.
  *
  * Gimbal 2 is mounted on the other side of the car, so it turns the opposite
  * way (GIMBAL_DIR, AXIS2_DIR). Same angle in = both props tilt the same way.
@@ -60,12 +69,16 @@
  *   - Throttle and gimbals glide smoothly to new values. STOP is instant.
  *
  * Sends back 20 times a second:
- *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,steering,axis2 g1,axis2 g2
+ *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,steering,axis2 g1,axis2 g2,
+ *     pitch,roll,yaw   (IMU angles in degrees, "nan" until the IMU is ready)
+ *
+ * Libraries: ICM45686 by TDK/Invensense (Library Manager).
  */
 
 #include <Servo.h>    // ESCs only (the servos go through the PCA9685)
 #include <EEPROM.h>
 #include <Wire.h>
+#include <ICM45686.h>
 
 // Settings
 
@@ -126,6 +139,19 @@ const uint8_t PCA_ADDR = 0x40;          // A0-A5 pads open
 // with the "z" zeros anyway.
 const float PCA_OSC_HZ = 25000000.0;
 const float SERVO_HZ = 50.0;
+
+// IMU (ICM-45686)
+const uint16_t IMU_ODR_HZ      = 400;   // samples per second
+const uint16_t IMU_ACCEL_FSR_G = 8;
+const uint16_t IMU_GYRO_FSR_DPS = 1000;
+const float IMU_KP = 0.5;               // how hard gravity pulls pitch/roll back (bigger = faster, noisier)
+const float IMU_ACCEL_TRUST_G = 0.15;   // ignore gravity while |accel| is off 1 g by more than this (bumps, speeding up)
+const unsigned long IMU_CAL_MS = 1000;  // how long "i" (and power-up) holds still to measure
+const float IMU_STILL_DPS = 5.0;        // more gyro wobble than this during "i" = moved, try again
+// Mounting: which IMU axis points along the car's forward / left / up, and its sign.
+// Default: IMU x = forward, y = left, z = up (chip on top, silkscreen x arrow to the front).
+const int IMU_AXIS[3] = {0, 1, 2};
+const int IMU_SIGN[3] = {1, 1, 1};
 
 // Pi link (Serial2 = pins 7 RX2 / 8 TX2)
 #define PI_SERIAL Serial2
@@ -342,6 +368,205 @@ void setupServos() {
   out.println(F("# servo driver OK"));
 }
 
+// ---------- IMU: pitch / roll / yaw ----------
+// Car frame: x forward, y left, z up. Orientation = quaternion q (car -> world),
+// gyro integration corrected toward gravity (Mahony filter).
+
+ICM456xx imuAt68(Wire, 0), imuAt69(Wire, 1);   // SA0 low / high
+ICM456xx *imu = nullptr;
+enum ImuMode { IMU_OFF, IMU_CAL_BOOT, IMU_CAL_ZERO, IMU_RUN };
+ImuMode imuMode = IMU_OFF;
+float imuQ[4]    = {1, 0, 0, 0};        // filter state (w, x, y, z)
+float imuMount[4] = {1, 0, 0, 0};       // saved pitch/roll zero (applied on the car side)
+float imuYaw0 = 0;                      // yaw zero (not saved)
+float gyroBias[3] = {0, 0, 0};          // rad/s
+float calAcc[3], calGyro[3], calGyroMin[3], calGyroMax[3];
+int calN = 0;
+unsigned long calStartMs = 0, imuLastUs = 0, imuRetryMs = 0;
+float imuPitch = NAN, imuRoll = NAN, imuYaw = NAN;   // degrees, for telemetry
+
+const int  IMU_EEPROM_ADDR  = AXIS2_EEPROM_ADDR + sizeof(SavedZeros);
+const long IMU_EEPROM_MAGIC = 0x494D5530L;   // "IMU0"
+struct SavedImu { long magic; float q[4]; };
+
+void quatMul(const float a[4], const float b[4], float r[4]) {
+  float w = a[0]*b[0] - a[1]*b[1] - a[2]*b[2] - a[3]*b[3];
+  float x = a[0]*b[1] + a[1]*b[0] + a[2]*b[3] - a[3]*b[2];
+  float y = a[0]*b[2] - a[1]*b[3] + a[2]*b[0] + a[3]*b[1];
+  float z = a[0]*b[3] + a[1]*b[2] - a[2]*b[1] + a[3]*b[0];
+  r[0] = w; r[1] = x; r[2] = y; r[3] = z;
+}
+
+void quatNormalize(float q[4]) {
+  float n = sqrtf(q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]);
+  if (n > 0) for (int i = 0; i < 4; i++) q[i] /= n;
+}
+
+float quatYaw(const float q[4]) {
+  return atan2f(2 * (q[0]*q[3] + q[1]*q[2]), 1 - 2 * (q[2]*q[2] + q[3]*q[3]));
+}
+
+// Level-only orientation (yaw 0) that matches a gravity reading
+void quatFromGravity(const float a[3], float q[4]) {
+  float roll  = atan2f(a[1], a[2]);
+  float pitch = atan2f(-a[0], sqrtf(a[1]*a[1] + a[2]*a[2]));
+  float cr = cosf(roll / 2), sr = sinf(roll / 2), cp = cosf(pitch / 2), sp = sinf(pitch / 2);
+  q[0] = cr * cp; q[1] = sr * cp; q[2] = cr * sp; q[3] = -sr * sp;
+}
+
+void loadImuZero() {
+  SavedImu s;
+  EEPROM.get(IMU_EEPROM_ADDR, s);
+  bool ok = s.magic == IMU_EEPROM_MAGIC;
+  for (int i = 0; i < 4; i++) ok = ok && !isnan(s.q[i]);
+  if (ok) for (int i = 0; i < 4; i++) imuMount[i] = s.q[i];
+  quatNormalize(imuMount);
+}
+
+void saveImuZero() {
+  SavedImu s;
+  s.magic = IMU_EEPROM_MAGIC;
+  for (int i = 0; i < 4; i++) s.q[i] = imuMount[i];
+  EEPROM.put(IMU_EEPROM_ADDR, s);
+}
+
+void startImuCal(int mode) {   // int, not ImuMode: Arduino puts prototypes above the enum
+  for (int i = 0; i < 3; i++) { calAcc[i] = calGyro[i] = 0; calGyroMin[i] = 1e9; calGyroMax[i] = -1e9; }
+  calN = 0;
+  calStartMs = millis();
+  imuMode = (ImuMode)mode;
+}
+
+// Find the IMU (0x68 or 0x69) and start it. Then measure gyro bias for 1 s.
+bool imuStart() {
+  imu = nullptr;
+  for (uint8_t addr = 0x68; addr <= 0x69; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() != 0) continue;
+    ICM456xx *dev = (addr == 0x68) ? &imuAt68 : &imuAt69;
+    if (dev->begin() != 0) continue;
+    dev->startAccel(IMU_ODR_HZ, IMU_ACCEL_FSR_G);
+    dev->startGyro(IMU_ODR_HZ, IMU_GYRO_FSR_DPS);
+    imu = dev;
+    out.print(F("# IMU found at 0x")); out.println(addr, HEX);
+    break;
+  }
+  if (!imu) { imuMode = IMU_OFF; return false; }
+  Wire.setClock(400000);
+  imuLastUs = micros();
+  startImuCal(IMU_CAL_BOOT);
+  return true;
+}
+
+// Read one sample in the car frame: accel in g, gyro in rad/s
+bool imuRead(float a[3], float w[3]) {
+  inv_imu_sensor_data_t d;
+  if (imu->getDataFromRegisters(d) != 0) return false;
+  if (d.accel_data[0] == -32768 || d.gyro_data[0] == -32768) return false;   // no data yet
+  for (int i = 0; i < 3; i++) {
+    int k = IMU_AXIS[i];
+    a[i] = IMU_SIGN[i] * d.accel_data[k] * (float)IMU_ACCEL_FSR_G / 32768.0f;
+    w[i] = IMU_SIGN[i] * d.gyro_data[k] * (float)IMU_GYRO_FSR_DPS / 32768.0f * DEG_TO_RAD;
+  }
+  return true;
+}
+
+void finishImuCal() {
+  bool zeroing = imuMode == IMU_CAL_ZERO;
+  float a[3], wobble = 0;
+  for (int i = 0; i < 3; i++) {
+    a[i] = calAcc[i] / calN;
+    wobble = max(wobble, (calGyroMax[i] - calGyroMin[i]) * RAD_TO_DEG);
+  }
+  if (zeroing && wobble > IMU_STILL_DPS) {
+    out.print(F("# IMU zero failed: car moved (")); out.print(wobble, 1);
+    out.println(F(" deg/s wobble). Hold it still and send i again."));
+    imuMode = IMU_RUN;
+    return;
+  }
+  for (int i = 0; i < 3; i++) gyroBias[i] = calGyro[i] / calN;
+  quatFromGravity(a, imuQ);              // start level-only, yaw 0
+  if (zeroing) {
+    for (int i = 0; i < 4; i++) imuMount[i] = (i == 0) ? imuQ[0] : -imuQ[i];   // undo today's tilt
+    saveImuZero();
+    imuYaw0 = 0;
+    out.println(F("# IMU zeroed: pitch, roll, yaw = 0"));
+  } else {
+    float c[4];
+    quatMul(imuQ, imuMount, c);
+    imuYaw0 = quatYaw(c);
+    out.println(F("# IMU ready"));
+  }
+  imuMode = IMU_RUN;
+}
+
+void mahony(const float aIn[3], float w[3], float dt) {
+  float *q = imuQ;
+  float an = sqrtf(aIn[0]*aIn[0] + aIn[1]*aIn[1] + aIn[2]*aIn[2]);
+  if (fabsf(an - 1.0f) < IMU_ACCEL_TRUST_G) {
+    float ax = aIn[0] / an, ay = aIn[1] / an, az = aIn[2] / an;
+    // where the filter thinks "up" is, in the car frame
+    float vx = 2 * (q[1]*q[3] - q[0]*q[2]);
+    float vy = 2 * (q[0]*q[1] + q[2]*q[3]);
+    float vz = q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3];
+    w[0] += IMU_KP * (ay * vz - az * vy);
+    w[1] += IMU_KP * (az * vx - ax * vz);
+    w[2] += IMU_KP * (ax * vy - ay * vx);
+  }
+  float qd[4] = {
+    0.5f * (-q[1]*w[0] - q[2]*w[1] - q[3]*w[2]),
+    0.5f * ( q[0]*w[0] + q[2]*w[2] - q[3]*w[1]),
+    0.5f * ( q[0]*w[1] - q[1]*w[2] + q[3]*w[0]),
+    0.5f * ( q[0]*w[2] + q[1]*w[1] - q[2]*w[0])};
+  for (int i = 0; i < 4; i++) q[i] += qd[i] * dt;
+  quatNormalize(q);
+}
+
+void computeAngles() {
+  float c[4], o[4];
+  quatMul(imuQ, imuMount, c);                                   // pitch/roll zero
+  float y0[4] = {cosf(-imuYaw0 / 2), 0, 0, sinf(-imuYaw0 / 2)};  // yaw zero
+  quatMul(y0, c, o);
+  float sp = constrain(2 * (o[0]*o[2] - o[3]*o[1]), -1.0f, 1.0f);
+  imuRoll  = atan2f(2 * (o[0]*o[1] + o[2]*o[3]), 1 - 2 * (o[1]*o[1] + o[2]*o[2])) * RAD_TO_DEG;
+  imuPitch = -asinf(sp) * RAD_TO_DEG;                           // + = nose up
+  imuYaw   = atan2f(2 * (o[0]*o[3] + o[1]*o[2]), 1 - 2 * (o[2]*o[2] + o[3]*o[3])) * RAD_TO_DEG;
+}
+
+void updateImu() {
+  unsigned long nowMs = millis();
+  if (imuMode == IMU_OFF) {
+    // Not found: look again every 2 s, only while the props are off (it pauses ~10 ms)
+    if (!armed && nowMs - imuRetryMs >= 2000) {
+      imuRetryMs = nowMs;
+      imuStart();
+    }
+    return;
+  }
+  unsigned long us = micros();
+  if (us - imuLastUs < 1000000UL / IMU_ODR_HZ) return;
+  float dt = (us - imuLastUs) * 1e-6f;
+  imuLastUs = us;
+  if (dt > 0.05f) dt = 0.05f;
+
+  float a[3], w[3];
+  if (!imuRead(a, w)) return;
+  if (imuMode == IMU_CAL_BOOT || imuMode == IMU_CAL_ZERO) {
+    for (int i = 0; i < 3; i++) {
+      calAcc[i] += a[i];
+      calGyro[i] += w[i];
+      calGyroMin[i] = min(calGyroMin[i], w[i]);
+      calGyroMax[i] = max(calGyroMax[i], w[i]);
+    }
+    calN++;
+    if (nowMs - calStartMs >= IMU_CAL_MS && calN > 10) { finishImuCal(); return; }
+    if (imuMode == IMU_CAL_BOOT) return;   // no bias yet: angles start after this
+  }
+  for (int i = 0; i < 3; i++) w[i] -= gyroBias[i];
+  mahony(a, w, dt);
+  computeAngles();
+}
+
 void writeEscs() {
   for (int i = 0; i < 2; i++) {
     float pct = armed ? throttle[i] : 0;
@@ -456,8 +681,19 @@ void handleLine(char *line) {
     writeAxis2();
     writeSteering();
     printZeros();
+  } else if (c == 'i') {
+    if (armed) {
+      out.println(F("# disarm before zeroing the IMU"));
+    } else if (imuMode == IMU_OFF) {
+      out.println(F("# no IMU found (check SDA 18, SCL 19, 3.3V, GND)"));
+    } else if (imuMode != IMU_RUN) {
+      out.println(F("# IMU busy, try again in a second"));
+    } else {
+      startImuCal(IMU_CAL_ZERO);
+      out.println(F("# zeroing IMU: hold the car still for 1 s..."));
+    }
   } else if (c != '\0') {
-    out.println(F("# unknown command (s a x z)"));
+    out.println(F("# unknown command (s a x z i)"));
   }
 }
 
@@ -494,7 +730,15 @@ void sendTelemetry() {
   out.print(armed ? 1 : 0);         out.print(',');
   out.print(steerNow, 1);              out.print(',');
   out.print(axis2Now[0], 1);           out.print(',');
-  out.println(axis2Now[1], 1);
+  out.print(axis2Now[1], 1);           out.print(',');
+  bool ok = imuMode == IMU_RUN || imuMode == IMU_CAL_ZERO;
+  if (ok) {
+    out.print(imuPitch, 1); out.print(',');
+    out.print(imuRoll, 1);  out.print(',');
+    out.println(imuYaw, 1);
+  } else {
+    out.println(F("nan,nan,nan"));
+  }
 }
 
 // ---------- Main ----------
@@ -513,6 +757,10 @@ void setup() {
   Wire.setClock(400000);
   setupServos();
   pcaRetryMs = millis();
+
+  loadImuZero();
+  if (!imuStart()) out.println(F("# no IMU found (check SDA 18, SCL 19, 3.3V, GND); still looking"));
+  imuRetryMs = millis();
 
   lastLoopMs = millis();
   out.println(F("# test rig ready (disarmed)"));
@@ -542,6 +790,7 @@ void loop() {
   moveGimbals(dtS);
   moveAxis2(dtS);
   moveSteering(dtS);
+  updateImu();
 
   if (now - lastTelemetryMs >= TELEMETRY_MS) {
     lastTelemetryMs = now;
