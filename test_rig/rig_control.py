@@ -9,8 +9,9 @@ Needs test_rig.ino on the Teensy 4.0.
 Connect two ways (pick in the Port list):
     USB             the Teensy's USB port (COMx).
     Wi-Fi: Pi ...   through the Raspberry Pi on the car (pi_bridge/pi_bridge.py
-                    must be running on it). Set PI_HOST below to the Pi's
-                    name or IP address.
+                    must be running on it). The Pi makes its own Wi-Fi
+                    network "WallStreetCar"; join it on the laptop first.
+                    The Pi is always at 10.42.0.1 (PI_HOST below).
 
 Install once:
     pip install pyserial matplotlib numpy
@@ -110,7 +111,7 @@ from matplotlib.figure import Figure
 # Settings 
 
 BAUD = 115200
-PI_HOST = "raspberrypi.local"      # the Pi's hostname or IP (for Wi-Fi)
+PI_HOST = "10.42.0.1"              # the Pi's own hotspot address (join Wi-Fi "WallStreetCar" first)
 PI_PORT = 8765                     # same as TCP_PORT in pi_bridge.py
 WIFI_CHOICE = f"Wi-Fi: Pi at {PI_HOST}:{PI_PORT}"
 SEND_EVERY_MS = 20                 # how often to send commands
