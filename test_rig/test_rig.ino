@@ -22,7 +22,11 @@
  *     ch 0 gimbal 1          ch 1 gimbal 2           (main tilt axis)
  *     ch 2 gimbal 1 axis 2   ch 3 gimbal 2 axis 2    (2nd axis)
  *     ch 4 steer 1           ch 5 steer 2            (front wheels)
- *   Servo power: buck +5V into the PCA9685's green V+ screw terminal.
+ *   Servo power: buck +5V into the V+ pin of the PCA9685's 6-pin header.
+ *   Two I2C buses:
+ *     bus 0 (Wire,  SDA 18 / SCL 19, 400 kHz): PCA9685 servo driver + IMU
+ *     bus 1 (Wire1, SDA1 17 / SCL1 16, 100 kHz): IR1 + IR2 (long wires to the front)
+ *       IR XSHUT: IR1 -> Teensy 20, IR2 -> Teensy 21
  *   Pi link: Teensy 8 (TX2) -> Pi pin 10 (RXD), Teensy 7 (RX2) <- Pi pin 8 (TXD)
  *   Connect all the grounds together.
  *   Don't connect the ESC red wires to anything.
@@ -43,6 +47,7 @@
  *   z               print all zeros
  *   Zeros are saved on the Teensy, so they stay after unplugging.
  *   All other angles are measured from these zeros.
+ *   b               I2C check: list every device on both buses
  *   i               zero the IMU: hold the car still and level for 1 s.
  *                   Pitch, roll and yaw all become 0 here. The pitch/roll zero
  *                   is saved; yaw starts at 0 on every power-up.
@@ -131,6 +136,9 @@ const int ESC_PINS[2]    = {2, 3};
 const int GIMBAL_CH[2] = {0, 1};
 const int AXIS2_CH[2]  = {2, 3};
 const int STEER_CH[2]  = {4, 5};
+
+// IR distance sensors (VL53L1X) on I2C bus 1 (Wire1: SDA1 17, SCL1 16)
+const int IR_XSHUT_PINS[2] = {20, 21};
 
 // PCA9685 servo driver
 const uint8_t PCA_ADDR = 0x40;          // A0-A5 pads open
@@ -618,6 +626,41 @@ void moveSteering(float dtS) {
   writeSteering();
 }
 
+// I2C bus check ("b"): list every device on both buses
+int readReg(TwoWire &bus, uint8_t addr, uint8_t reg) {
+  bus.beginTransmission(addr);
+  bus.write(reg);
+  if (bus.endTransmission(false) != 0) return -1;
+  if (bus.requestFrom(addr, (uint8_t)1) != 1) return -1;
+  return bus.read();
+}
+
+void scanBus(TwoWire &bus, const __FlashStringHelper *name) {
+  out.println(name);
+  int found = 0;
+  for (uint8_t a = 1; a < 127; a++) {
+    bus.beginTransmission(a);
+    if (bus.endTransmission() != 0) continue;
+    found++;
+    out.print(F("#   0x")); out.print(a, HEX);
+    if (a == 0x40) out.print(F("  PCA9685 servo driver"));
+    else if (a == 0x70) out.print(F("  PCA9685 all-call"));
+    else if (a == 0x29) out.print(F("  VL53L1X IR sensor (default address)"));
+    else if (a == 0x68 || a == 0x69) {
+      int id = readReg(bus, a, 0x72);
+      out.print(id == 0xE9 ? F("  ICM-45686 IMU") : F("  IMU? not an ICM-45686, WHO_AM_I(0x72)=0x"));
+      if (id != 0xE9) out.print(id, HEX);
+    }
+    out.println();
+  }
+  if (!found) out.println(F("#   nothing found: check SDA/SCL (swapped?), 3.3V, GND"));
+}
+
+void scanI2C() {
+  scanBus(Wire,  F("# I2C bus 0 (SDA 18, SCL 19): servo driver + IMU"));
+  scanBus(Wire1, F("# I2C bus 1 (SDA1 17, SCL1 16): IR sensors"));
+}
+
 // commands
 
 void handleLine(char *line) {
@@ -692,8 +735,10 @@ void handleLine(char *line) {
       startImuCal(IMU_CAL_ZERO);
       out.println(F("# zeroing IMU: hold the car still for 1 s..."));
     }
+  } else if (c == 'b') {
+    scanI2C();
   } else if (c != '\0') {
-    out.println(F("# unknown command (s a x z i)"));
+    out.println(F("# unknown command (s a x z i b)"));
   }
 }
 
@@ -753,8 +798,16 @@ void setup() {
   writeEscs();
 
   loadZeros();
-  Wire.begin();
+  Wire.begin();                        // bus 0: servo driver + IMU (short wires)
   Wire.setClock(400000);
+  Wire1.begin();                       // bus 1: IR sensors (long wires, so slower)
+  Wire1.setClock(100000);
+  // IR sensors on (both answer at 0x29 so "b" can see them). When the IR code is
+  // added, it holds one low with XSHUT, gives the other a new address, then frees it.
+  pinMode(IR_XSHUT_PINS[0], OUTPUT);
+  pinMode(IR_XSHUT_PINS[1], OUTPUT);
+  digitalWrite(IR_XSHUT_PINS[0], HIGH);
+  digitalWrite(IR_XSHUT_PINS[1], HIGH);
   setupServos();
   pcaRetryMs = millis();
 
