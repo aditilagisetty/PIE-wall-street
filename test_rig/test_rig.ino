@@ -8,19 +8,22 @@
  * Two ways in (same commands on both, replies go to both):
  *   - USB: laptop app (rig_control.py) or the Serial Monitor
  *     (115200 baud, "Newline").
- *   - Pi:  Raspberry Pi Zero 2 W on Serial3 (Teensy 14 TX3 -> Pi RXD,
- *          Pi TXD -> Teensy 15 RX3). pi_bridge/pi_bridge.py on the Pi
+ *   - Pi:  Raspberry Pi Zero 2 W on Serial2 (Teensy 8 TX2 -> Pi RXD,
+ *          Pi TXD -> Teensy 7 RX2). pi_bridge/pi_bridge.py on the Pi
  *          passes rig_control.py's commands over Wi-Fi.
  *   Use one at a time.
  *
  * Motors: T-Motor V3115 900KV. Very strong! Clamp the rig down and start slow.
  *
- * Wiring (Teensy pins, same as the schematic):
- *   ESC 1 signal -> 2    ESC 2 signal -> 3    (props plug into the ESCs)
- *   Gimbal 1 -> 4        Gimbal 2 -> 5          (main tilt axis)
- *   Gimbal 1 axis 2 -> 6 Gimbal 2 axis 2 -> 7   (2nd axis)
- *   Steer 1 (front wheel 1) -> 8    Steer 2 (front wheel 2) -> 9
- *   Pi link: 14 (TX3) -> Pi RXD, 15 (RX3) <- Pi TXD
+ * Wiring (same as the schematic):
+ *   ESC 1 signal -> Teensy 2    ESC 2 signal -> Teensy 3   (props plug into the ESCs)
+ *   All 6 servos plug into the PCA9685 servo driver (U4), which the Teensy
+ *   talks to over I2C (Teensy 18 SDA, 19 SCL, 3.3V -> VCC, GND; address 0x40):
+ *     ch 0 gimbal 1          ch 1 gimbal 2           (main tilt axis)
+ *     ch 2 gimbal 1 axis 2   ch 3 gimbal 2 axis 2    (2nd axis)
+ *     ch 4 steer 1           ch 5 steer 2            (front wheels)
+ *   Servo power: buck +5V into the PCA9685's green V+ screw terminal.
+ *   Pi link: Teensy 8 (TX2) -> Pi pin 10 (RXD), Teensy 7 (RX2) <- Pi pin 8 (TXD)
  *   Connect all the grounds together.
  *   Don't connect the ESC red wires to anything.
  *
@@ -60,8 +63,9 @@
  *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,steering,axis2 g1,axis2 g2
  */
 
-#include <Servo.h>
+#include <Servo.h>    // ESCs only (the servos go through the PCA9685)
 #include <EEPROM.h>
+#include <Wire.h>
 
 // Settings
 
@@ -109,12 +113,22 @@ const float STEER_SPEED_DEG_PER_S = 180.0;
 // Pins
 
 const int ESC_PINS[2]    = {2, 3};
-const int GIMBAL_PINS[2] = {4, 5};
-const int AXIS2_PINS[2]  = {6, 7};
-const int STEER_PINS[2]  = {8, 9};
 
-// Pi link (Serial3 = pins 14 TX3 / 15 RX3)
-#define PI_SERIAL Serial3
+// PCA9685 servo driver channels (the numbers printed next to the servo headers)
+const int GIMBAL_CH[2] = {0, 1};
+const int AXIS2_CH[2]  = {2, 3};
+const int STEER_CH[2]  = {4, 5};
+
+// PCA9685 servo driver
+const uint8_t PCA_ADDR = 0x40;          // A0-A5 pads open
+// The chip's internal clock is nominally 25 MHz but varies by board (about 23-27 MHz).
+// If a servo's travel looks a few % short/long, adjust this. Center offsets are fixed
+// with the "z" zeros anyway.
+const float PCA_OSC_HZ = 25000000.0;
+const float SERVO_HZ = 50.0;
+
+// Pi link (Serial2 = pins 7 RX2 / 8 TX2)
+#define PI_SERIAL Serial2
 const long BAUD = 115200;
 
 // Signal ranges
@@ -133,10 +147,12 @@ const unsigned long TELEMETRY_MS = 50;
 
 // State
 
-Servo gimbals[2];
 Servo escs[2];
-Servo steers[2];
-Servo axis2s[2];
+
+bool pcaOk = false;                    // servo driver found on I2C
+int pcaLastTicks[16];                  // last value sent per channel (only send changes)
+float pcaUsPerTick = 0;
+unsigned long pcaRetryMs = 0;
 
 float steerZero[2]  = {0, 0};          // each steering servo's zero = wheel straight
 float steerTarget   = 0;               // steering angle asked for
@@ -243,24 +259,87 @@ void printZeros() {
   out.println(axis2Zero[1], 1);
 }
 
+// PCA9685 servo driver (I2C)
+
+const uint8_t PCA_MODE1    = 0x00;
+const uint8_t PCA_LED0     = 0x06;      // channel n starts at 0x06 + 4n
+const uint8_t PCA_PRESCALE = 0xFE;
+const uint8_t MODE1_AI     = 0x20;      // auto-increment registers
+const uint8_t MODE1_SLEEP  = 0x10;
+const uint8_t MODE1_RESTART = 0x80;
+
+bool pcaWrite8(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(PCA_ADDR);
+  Wire.write(reg);
+  Wire.write(val);
+  return Wire.endTransmission() == 0;
+}
+
+// Find the chip, put it to sleep and set 50 Hz. Outputs stay off until pcaWake().
+bool pcaStart() {
+  Wire.beginTransmission(PCA_ADDR);
+  if (Wire.endTransmission() != 0) return false;
+  int prescale = (int)(PCA_OSC_HZ / (4096.0 * SERVO_HZ) + 0.5) - 1;   // 121 at 25 MHz
+  pcaUsPerTick = 1e6 * (prescale + 1) / PCA_OSC_HZ;                  // ~4.9 us
+  for (int i = 0; i < 16; i++) pcaLastTicks[i] = -1;
+  return pcaWrite8(PCA_MODE1, MODE1_SLEEP | MODE1_AI)    // prescale can only change while asleep
+      && pcaWrite8(PCA_PRESCALE, prescale);
+}
+
+void pcaWake() {
+  pcaWrite8(PCA_MODE1, MODE1_AI);
+  delayMicroseconds(600);                                // oscillator start-up
+  pcaWrite8(PCA_MODE1, MODE1_AI | MODE1_RESTART);
+}
+
+// Pulse width on one channel (on at tick 0, off after "us")
+void pcaPulseUs(int ch, int us) {
+  if (!pcaOk) return;
+  int ticks = constrain((int)(us / pcaUsPerTick + 0.5), 0, 4095);
+  if (ticks == pcaLastTicks[ch]) return;
+  Wire.beginTransmission(PCA_ADDR);
+  Wire.write(PCA_LED0 + 4 * ch);
+  Wire.write(0); Wire.write(0);                          // ON  = 0
+  Wire.write(ticks & 0xFF); Wire.write(ticks >> 8);      // OFF = ticks
+  if (Wire.endTransmission() == 0) pcaLastTicks[ch] = ticks;
+  else pcaOk = false;                                    // lost it: setupServos() retries
+}
+
 // outputs
 
 // Degrees from the servo middle -> pulse
-void writeServo(Servo &s, float deg) {
+void writeServo(int ch, float deg) {
   int us = (int)(SERVO_CENTER_US + deg * SERVO_US_PER_DEG + 0.5);
-  s.writeMicroseconds(constrain(us, SERVO_MIN_US, SERVO_MAX_US));
+  pcaPulseUs(ch, constrain(us, SERVO_MIN_US, SERVO_MAX_US));
 }
 
 void writeGimbals() {
-  for (int i = 0; i < 2; i++) writeServo(gimbals[i], gimbalZero[i] + GIMBAL_DIR[i] * gimbalNow[i]);
+  for (int i = 0; i < 2; i++) writeServo(GIMBAL_CH[i], gimbalZero[i] + GIMBAL_DIR[i] * gimbalNow[i]);
 }
 
 void writeAxis2() {
-  for (int i = 0; i < 2; i++) writeServo(axis2s[i], axis2Zero[i] + AXIS2_DIR[i] * axis2Now[i]);
+  for (int i = 0; i < 2; i++) writeServo(AXIS2_CH[i], axis2Zero[i] + AXIS2_DIR[i] * axis2Now[i]);
 }
 
 void writeSteering() {
-  for (int i = 0; i < 2; i++) writeServo(steers[i], steerZero[i] + STEER_DIR[i] * steerNow);
+  for (int i = 0; i < 2; i++) writeServo(STEER_CH[i], steerZero[i] + STEER_DIR[i] * steerNow);
+}
+
+// Start the servo driver: load every servo's position while asleep, then turn the
+// outputs on so they go straight to where they should be. Called again (once a
+// second) if the driver is missing or drops off the bus.
+void setupServos() {
+  bool wasOk = pcaOk;
+  pcaOk = pcaStart();
+  if (!pcaOk) {
+    if (wasOk || pcaRetryMs == 0) out.println(F("# ERROR: servo driver (PCA9685) not found at I2C 0x40. Check SDA 18, SCL 19, VCC 3.3V, GND."));
+    return;
+  }
+  writeGimbals();
+  writeAxis2();
+  writeSteering();
+  pcaWake();
+  out.println(F("# servo driver OK"));
 }
 
 void writeEscs() {
@@ -430,12 +509,10 @@ void setup() {
   writeEscs();
 
   loadZeros();
-  for (int i = 0; i < 2; i++) gimbals[i].attach(GIMBAL_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
-  writeGimbals();
-  for (int i = 0; i < 2; i++) axis2s[i].attach(AXIS2_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
-  writeAxis2();
-  for (int i = 0; i < 2; i++) steers[i].attach(STEER_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
-  writeSteering();
+  Wire.begin();
+  Wire.setClock(400000);
+  setupServos();
+  pcaRetryMs = millis();
 
   lastLoopMs = millis();
   out.println(F("# test rig ready (disarmed)"));
@@ -452,6 +529,12 @@ void loop() {
   // Safety: stop if the laptop goes quiet
   if (armed && now - lastCommandMs > COMMAND_TIMEOUT_MS) {
     disarm(F("no command for 0.5 s"));
+  }
+
+  // Servo driver missing or dropped off the bus: try again once a second
+  if (!pcaOk && now - pcaRetryMs >= 1000) {
+    pcaRetryMs = now;
+    setupServos();
   }
 
   rampThrottle(dtS);

@@ -2,14 +2,14 @@
 Pi Bridge: runs on the Raspberry Pi Zero 2 W on the car.
 
 Passes text lines between rig_control.py on the laptop (over Wi-Fi) and the
-Teensy (over UART). The Teensy runs test_rig.ino and reads the Pi on Serial3.
+Teensy (over UART). The Teensy runs test_rig.ino and reads the Pi on Serial2.
 
     laptop rig_control.py  --Wi-Fi TCP-->  pi_bridge.py  --UART-->  Teensy
                            <--telemetry--                <--------
 
 Wiring (see wiring/wallstreet_wiring.kicad_sch):
-    Pi pin 8  (GPIO14 TXD) -> Teensy 15 (RX3)
-    Pi pin 10 (GPIO15 RXD) <- Teensy 14 (TX3)
+    Pi pin 8  (GPIO14 TXD) -> Teensy 7 (RX2)
+    Pi pin 10 (GPIO15 RXD) <- Teensy 8 (TX2)
     Pi GND -> common GND. Both sides are 3.3 V, no level shifter needed.
 
 Pi setup (once):

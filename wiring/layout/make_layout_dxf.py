@@ -7,7 +7,8 @@ then line up the two duct circles (layer FRAME_REF) with your model.
 
 Every wire type is on its own layer so you can hide/show them:
     W_BATT   battery 22 V (red)         W_PHASE  ESC to motor phases (magenta)
-    W_5V     5 V logic + servo (orange)  W_SIG    Teensy signals (green)
+    W_5V     5 V power (orange)          W_SIG    Teensy ESC signals (green)
+    W_SERVO  servo leads from the PCA9685 servo driver U4 (yellow)
     W_I2C    I2C sensors (cyan)          W_UART   Teensy <-> Pi (purple)
     PARTS    parts with known sizes      PARTS_EST  parts with estimated sizes
     FRAME_REF ducts and frame outline traced from the CAD screenshot
@@ -61,7 +62,7 @@ PARTS = [
     ("ST2", "Steer 2", (490, 770), (20, 40), False),
     ("IR1", "VL53L1X", (75, 818), (13, 18), True),
     ("IR2", "VL53L1X", (485, 818), (13, 18), True),
-    ("J2", "Servo power board + C5/C6", (160, 494), (50, 25), False),
+    ("U4", "PCA9685 servo driver + C5/C6", (155, 505), (62.5, 25.4), True),
     ("J3", "I2C junction", (215, 482), (20, 15), False),
 ]
 
@@ -75,31 +76,26 @@ WIRES = [
     ("W_PHASE", "ESC2 to M2 (x3)", "14-16AWG", [(80, 639), (92, 690), (248, 690)]),
     ("W_5V", "U3 to Teensy VIN", "22AWG", [(186, 438), (208, 450)]),
     ("W_5V", "U3 to Pi 5V", "20-22AWG", [(186, 444), (196, 502), (384, 502), (384, 475)]),
-    ("W_5V", "U3 to servo board J2", "18AWG", [(166, 445), (160, 488)]),
-    ("W_5V", "J2 to SV1", "20AWG", [(154, 494), (88, 494), (88, 240), (68, 232)]),
-    ("W_5V", "J2 to SV2", "20AWG", [(166, 498), (470, 506), (470, 640), (496, 670)]),
-    ("W_5V", "J2 to SV3", "20AWG", [(166, 490), (196, 412), (254, 396)]),
-    ("W_5V", "J2 to SV4", "20AWG", [(166, 500), (254, 520)]),
-    ("W_5V", "J2 to ST1", "20AWG", [(154, 500), (50, 500), (50, 744), (62, 750)]),
-    ("W_5V", "J2 to ST2", "20AWG", [(166, 504), (516, 510), (516, 744), (498, 750)]),
+    ("W_5V", "U3 to U4 V+ terminal", "18AWG", [(166, 445), (128, 470), (128, 492)]),
+    ("W_SERVO", "U4 ch0 to SV1 (servo lead)", "3-wire lead", [(140, 505), (88, 505), (88, 240), (68, 232)]),
+    ("W_SERVO", "U4 ch1 to SV2 (servo lead)", "3-wire lead", [(170, 515), (470, 515), (470, 640), (496, 670)]),
+    ("W_SERVO", "U4 ch2 to SV3 (servo lead)", "3-wire lead", [(150, 494), (196, 412), (254, 396)]),
+    ("W_SERVO", "U4 ch3 to SV4 (servo lead)", "3-wire lead", [(160, 515), (254, 520)]),
+    ("W_SERVO", "U4 ch4 to ST1 (servo lead)", "3-wire lead", [(140, 515), (50, 515), (50, 744), (62, 750)]),
+    ("W_SERVO", "U4 ch5 to ST2 (servo lead)", "3-wire lead", [(180, 515), (516, 522), (516, 744), (498, 750)]),
     ("W_SIG", "T2 to ESC1", "24-26AWG", [(256, 449), (362, 424), (458, 424), (480, 370)]),
     ("W_SIG", "T3 to ESC2", "24-26AWG", [(208, 459), (112, 482), (72, 500), (72, 541)]),
-    ("W_SIG", "T4 to SV1", "24-26AWG", [(208, 452), (84, 488), (84, 246), (64, 238)]),
-    ("W_SIG", "T5 to SV2", "24-26AWG", [(256, 461), (466, 512), (466, 646), (492, 672)]),
-    ("W_SIG", "T6 to SV3", "24-26AWG", [(238, 446), (262, 400)]),
-    ("W_SIG", "T7 to SV4", "24-26AWG", [(238, 464), (262, 510)]),
-    ("W_SIG", "T8 to ST1", "24-26AWG", [(208, 462), (55, 505), (55, 750)]),
-    ("W_SIG", "T9 to ST2", "24-26AWG", [(256, 465), (511, 515), (511, 750)]),
     ("W_I2C", "Teensy to J3", "26AWG x4", [(225, 466), (220, 475)]),
     ("W_I2C", "J3 to IMU", "26AWG x4", [(225, 478), (282, 476), (282, 468)]),
+    ("W_I2C", "J3 to U4 (servo driver)", "26AWG x4", [(205, 484), (192, 500)]),
     ("W_I2C", "J3 to IR1", "26AWG x5", [(205, 488), (46, 507), (46, 808), (68, 814)]),
     ("W_I2C", "J3 to IR2", "26AWG x5", [(225, 488), (521, 507), (521, 808), (492, 814)]),
-    ("W_UART", "Teensy 14/15 to Pi", "26AWG x3", [(250, 447), (362, 447)]),
+    ("W_UART", "Teensy 7/8 (Serial2) to Pi", "26AWG x3", [(250, 447), (362, 447)]),
 ]
 
 LAYERS = {  # name: AutoCAD color index
     "FRAME_REF": 8, "PARTS": 5, "PARTS_EST": 30, "TEXT": 7,
-    "W_BATT": 1, "W_PHASE": 6, "W_5V": 40, "W_SIG": 3, "W_I2C": 4, "W_UART": 200,
+    "W_BATT": 1, "W_PHASE": 6, "W_5V": 40, "W_SIG": 3, "W_I2C": 4, "W_UART": 200, "W_SERVO": 2,
 }
 
 
