@@ -76,6 +76,23 @@ Props, outer axis, inner axis: each has three sliders.
 To go to an exact value, type it in the box next to the slider and press
 Enter (or Set). The Teensy glides there smoothly; it never jumps.
 
+Sequence box (under the sliders):
+    One step per line, held for its seconds, then the next step:
+        seconds, outer, inner, prop                                (both the same)
+        seconds, outer1, outer2, inner1, inner2, prop1, prop2      (each its own)
+    Commas or spaces; "#" starts a comment; a header row is skipped.
+    Prop numbers are in the unit picked above the power sliders (us, %, A or
+    rpm), checked when you press Play. Import file... loads a .csv / .txt.
+    Press ARM first if any step spins the props, then Play. The Teensy glides
+    between steps (it never jumps). STOP / Space / the sequence Stop button
+    end it; at the end the props go to 0 and the gimbals stay put.
+    "record while playing" starts a CSV for the run; its seq_step column says
+    which step each row was in (0 = no sequence).
+
+Recording (R / Start recording): every telemetry row (~20 per second) with
+the Teensy's timestamp, servo angles, throttle and estimates, and IMU
+pitch_deg / roll_deg / yaw_deg.
+
 IMU (big readout at the top, also on the angle graph):
     Zero here     pitch/roll/yaw become 0 where the car sits now (hold still
                   1 s). Saved on the Teensy.
@@ -189,6 +206,11 @@ def throttle_for_amps(amps):
     return float(np.interp(amps / _V_SCALE ** 2, _AMPS, _THR))
 
 
+def throttle_for_rpm(rpm):
+    """Throttle % that should spin the prop at this RPM (from MOTOR_CURVE, no sensor)."""
+    return float(np.interp(rpm / _V_SCALE, _RPM, _THR))
+
+
 MAX_AMPS = round(estimate_amps(MAX_THROTTLE_PCT), 1)   # amps at the throttle cap
 
 # ESC pulse: 1000 us = 0 %, 2000 us = 100 % (same as test_rig.ino)
@@ -212,7 +234,20 @@ MODES = {
                  lambda v: v, lambda t: t),
     "amps":     ("Amps per motor", "A", 0, MAX_AMPS, 2, 0.4,
                  throttle_for_amps, estimate_amps),
+    "rpm":      ("Prop speed (est.)", "rpm", 0, round(estimate_rpm(MAX_THROTTLE_PCT)), 1500, 300,
+                 throttle_for_rpm, estimate_rpm),
 }
+
+SEQ_EXAMPLE = (
+    "# one step per line. 4 numbers = both the same:\n"
+    "#   seconds, outer, inner, prop\n"
+    "# or 7 numbers = each one on its own:\n"
+    "#   seconds, outer1, outer2, inner1, inner2, prop1, prop2\n"
+    "# prop is in the unit picked above (us / % / A / rpm)\n"
+    "2, 0, 0, 1000\n"
+    "3, 20, 0, 1150\n"
+    "3, 20, 10, 0, 0, 1200, 1150\n"
+    "2, 0, 0, 1000\n")
 
 
 # USB connection
@@ -301,7 +336,7 @@ FIELDS = ["time_s", "gimbal1_deg", "gimbal2_deg", "axis2_1_deg", "axis2_2_deg",
           "esc1_us", "esc2_us", "armed",
           "rpm1_est", "rpm2_est",
           "thrust1_g_est", "thrust2_g_est", "amps1_est", "amps2_est",
-          "pitch_deg", "roll_deg", "yaw_deg"]
+          "pitch_deg", "roll_deg", "yaw_deg", "seq_step"]
 
 
 class App:
@@ -319,6 +354,10 @@ class App:
         self.rec_start = None
         self.cmd_tilt = 0.0
         self.cmd_throttle = 0.0
+        self.seq = None                    # playing sequence: list of steps (see parse_sequence)
+        self.seq_step = 0                  # 1-based step now playing (0 = none), saved in the CSV
+        self.seq_step_end = 0.0            # when the step now playing ends (time.monotonic)
+        self.seq_started_rec = False
 
         self._build_ui()
         self.refresh_ports()
@@ -383,7 +422,7 @@ class App:
         mode_row.pack(anchor="w")
         self.mode_var = tk.StringVar(value="us")
         self.prev_mode = "us"
-        for value, text in (("us", "ESC us"), ("throttle", "Throttle %"), ("amps", "Amps")):
+        for value, text in (("us", "ESC us"), ("throttle", "Throttle %"), ("amps", "Amps"), ("rpm", "RPM")):
             ttk.Radiobutton(mode_row, text=text, value=value, variable=self.mode_var,
                             command=self.change_mode).pack(side="left", padx=(0, 8))
         self.power_title = ttk.Label(pbox)
@@ -422,6 +461,23 @@ class App:
             self.set_axis2_from_box, self.set_axis2_one_from_box)
         ttk.Button(sliders, text="Level gimbals (both axes to 0)   L",
                    command=self.level_gimbals).pack(anchor="w", pady=(0, 6))
+
+        # Sequence: steps of (seconds, angles, prop) played in order
+        sbox = ttk.LabelFrame(sliders, text="Sequence", padding=4)
+        sbox.pack(anchor="w", fill="both", expand=True)
+        self.seq_text = tk.Text(sbox, width=44, height=8, font=("Consolas", 8), undo=True)
+        self.seq_text.pack(anchor="w", fill="both", expand=True)
+        self.seq_text.insert("1.0", SEQ_EXAMPLE)
+        srow = ttk.Frame(sbox)
+        srow.pack(anchor="w", pady=(4, 0))
+        ttk.Button(srow, text="Import file...", command=self.import_sequence).pack(side="left")
+        self.play_btn = ttk.Button(srow, text="Play", command=self.play_sequence)
+        self.play_btn.pack(side="left", padx=4)
+        ttk.Button(srow, text="Stop", command=lambda: self.end_sequence("stopped")).pack(side="left")
+        self.seq_rec_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(srow, text="record while playing", variable=self.seq_rec_var).pack(side="left", padx=(6, 0))
+        self.seq_lbl = ttk.Label(sbox, text="", font=("Consolas", 8))
+        self.seq_lbl.pack(anchor="w")
 
         # Steering: one angle for both front wheels (Teensy code mirrors steer 2)
         ttk.Label(controls, text=f"Steering (deg, 0 = straight, max {STEER_LIMIT_DEG})").pack(anchor="w")
@@ -698,7 +754,7 @@ class App:
 
     @staticmethod
     def typing(event):
-        return isinstance(event.widget, (tk.Entry, ttk.Entry))
+        return isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text))
 
     def tick_keys(self):
         """While an arrow key is held, move throttle/tilt a little every tick."""
@@ -785,6 +841,7 @@ class App:
         self.root.focus_set()              # so the keys work right away
 
     def disconnect(self):
+        self.end_sequence("stopped (disconnected)")
         if self.link:
             self.link.send("x")
             self.link.close()
@@ -805,11 +862,125 @@ class App:
         self.link.send("a")
 
     def stop(self):
+        self.end_sequence("STOP pressed")
         self.set_power_both(self.power_min())
         self.cmd_throttle = 0
         if self.link:
             self.link.send("x")
         self.log("STOP")
+
+    # Sequence
+
+    def parse_sequence(self, text):
+        """Lines of 'seconds, outer, inner, prop' or 'seconds, outer1, outer2, inner1, inner2, prop1, prop2'.
+        Props are in the current power mode's units. Returns steps with prop as throttle %."""
+        to_pct = self.mode()[6]
+        steps = []
+        for n, raw in enumerate(text.splitlines(), 1):
+            line = raw.split("#", 1)[0].strip()
+            if not line:
+                continue
+            try:
+                v = [float(x) for x in line.replace(",", " ").split()]
+            except ValueError:
+                if not steps:              # a header row like "seconds,outer,..." is fine
+                    continue
+                raise ValueError(f"line {n}: not numbers: {raw.strip()}")
+            if len(v) == 4:
+                v = [v[0], v[1], v[1], v[2], v[2], v[3], v[3]]
+            if len(v) != 7:
+                raise ValueError(f"line {n}: needs 4 or 7 numbers, has {len(v)}: {raw.strip()}")
+            secs, o1, o2, i1, i2, p1, p2 = v
+            if secs <= 0:
+                raise ValueError(f"line {n}: seconds must be more than 0")
+            for name, a, lim in (("outer", o1, GIMBAL_LIMIT_DEG), ("outer", o2, GIMBAL_LIMIT_DEG),
+                                 ("inner", i1, AXIS2_LIMIT_DEG), ("inner", i2, AXIS2_LIMIT_DEG)):
+                if abs(a) > lim:
+                    raise ValueError(f"line {n}: {name} {a:g} deg is past the +-{lim} limit")
+            for p in (p1, p2):
+                if not self.power_min() <= p <= self.power_max():
+                    raise ValueError(f"line {n}: prop {p:g} is outside {self.power_min()}-{self.power_max()} "
+                                     f"{self.mode()[1]} (the unit picked above)")
+            steps.append({"secs": secs, "outer": (o1, o2), "inner": (i1, i2),
+                          "pct": (min(MAX_THROTTLE_PCT, max(0.0, to_pct(p1))),
+                                  min(MAX_THROTTLE_PCT, max(0.0, to_pct(p2))))})
+        if not steps:
+            raise ValueError("no steps found")
+        return steps
+
+    def import_sequence(self):
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(title="Import sequence",
+                                          filetypes=[("Sequence", "*.csv *.txt"), ("All files", "*.*")])
+        if not path:
+            return
+        with open(path, encoding="utf-8-sig") as f:
+            text = f.read()
+        self.seq_text.delete("1.0", "end")
+        self.seq_text.insert("1.0", text)
+        self.log(f"imported {os.path.basename(path)}")
+
+    def play_sequence(self):
+        if not self.link:
+            messagebox.showinfo("Rig Control", "Connect first.")
+            return
+        if self.seq:
+            return
+        try:
+            steps = self.parse_sequence(self.seq_text.get("1.0", "end"))
+        except ValueError as e:
+            messagebox.showwarning("Rig Control", f"Sequence problem:\n\n{e}")
+            return
+        if any(max(s["pct"]) > 0 for s in steps) and not self.armed:
+            messagebox.showinfo("Rig Control", "This sequence spins the props. Press ARM (A) first, then Play.")
+            return
+        total = sum(s["secs"] for s in steps)
+        self.seq, self.seq_step = steps, 0        # step 1 starts on the next control tick
+        self.seq_started_rec = False
+        if self.seq_rec_var.get() and not self.rec_file:
+            self.toggle_record()
+            self.seq_started_rec = True
+        self.play_btn.configure(state="disabled")
+        self.log(f"sequence: {len(steps)} steps, {total:g} s")
+        self.root.focus_set()
+
+    def end_sequence(self, why):
+        if not self.seq:
+            return
+        self.seq, self.seq_step = None, 0
+        self.set_power_both(self.power_min())       # props to 0 at the end, gimbals stay where they are
+        self.play_btn.configure(state="normal")
+        self.seq_lbl.configure(text=f"sequence {why}")
+        self.log(f"sequence {why}, props to 0")
+        if self.seq_started_rec and self.rec_file:
+            self.toggle_record()
+        self.seq_started_rec = False
+
+    def tick_sequence(self):
+        """Move to the next step when this one's time is up. Every step gets its full time:
+        steps start back-to-back on schedule, but if the app froze, the next one starts now
+        instead of being skipped. The Teensy glides between steps."""
+        now = time.monotonic()
+        if self.seq_step == 0 or now >= self.seq_step_end:
+            k = self.seq_step + 1
+            if k > len(self.seq):
+                self.end_sequence("done")
+                return
+            start = now if self.seq_step == 0 or now - self.seq_step_end > 0.1 else self.seq_step_end
+            s = self.seq[k - 1]
+            self.seq_step, self.seq_step_end = k, start + s["secs"]
+            from_pct = self.mode()[7]
+            for i in range(2):
+                self.g_vars[i].set(s["outer"][i])
+                self.a2_vars[i].set(s["inner"][i])
+                self.p_vars[i].set(round(from_pct(s["pct"][i]), 2))
+            self.tilt_var.set(sum(s["outer"]) / 2)
+            self.axis2_var.set(sum(s["inner"]) / 2)
+            self.throttle_var.set(self.p_vars[0].get())
+        left = self.seq_step_end - now
+        total = left + sum(x["secs"] for x in self.seq[self.seq_step:])
+        self.seq_lbl.configure(text=f"step {self.seq_step}/{len(self.seq)}: {left:4.1f} s left in step, "
+                                    f"{total:5.1f} s total")
 
     def zero_imu(self):
         """Make the car's current pitch, roll and yaw = 0 (Teensy measures for 1 s; keep it still)."""
@@ -892,6 +1063,11 @@ class App:
 
     def tick_control(self):
         """Read the sliders (keys move them too), send to the Teensy."""
+        if self.seq:
+            if not self.link or not self.armed and self.seq_step and max(self.seq[self.seq_step - 1]["pct"]) > 0:
+                self.end_sequence("stopped (props disarmed or link lost)")
+            else:
+                self.tick_sequence()
         t1, t2 = (round(self.prop_pct(i), 1) for i in range(2))
         self.cmd_throttle = max(t1, t2)
         g1, g2 = (round(g.get(), 1) for g in self.g_vars)
@@ -951,7 +1127,7 @@ class App:
                "rpm1_est": round(estimate_rpm(t1)), "rpm2_est": round(estimate_rpm(t2)),
                "thrust1_g_est": round(estimate_thrust_g(t1)), "thrust2_g_est": round(estimate_thrust_g(t2)),
                "amps1_est": round(estimate_amps(t1), 2), "amps2_est": round(estimate_amps(t2), 2),
-               "pitch_deg": pitch, "roll_deg": roll, "yaw_deg": yaw}
+               "pitch_deg": pitch, "roll_deg": roll, "yaw_deg": yaw, "seq_step": self.seq_step}
         self.latest = row
         self.history.append(row)
         self.plot_dirty = True
