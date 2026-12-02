@@ -60,15 +60,15 @@ PARTS = [
     ("SV4", "Gimbal 2 axis 2", (280, 520), (40, 20), False),
     ("ST1", "Steer 1", (70, 770), (20, 40), False),
     ("ST2", "Steer 2", (490, 770), (20, 40), False),
-    ("U4", "PCA9685 servo driver + C5/C6", (155, 505), (62.5, 25.4), True),
+    ("U4", "PCA9685 servo driver", (155, 505), (62.5, 25.4), True),
 ]
 
 # layer, label, gauge, route in screenshot px
 WIRES = [
-    ("W_BATT", "Battery to S1 to J1 splitter", "10-12AWG", [(178, 470), (108, 470)]),
-    ("W_BATT", "J1 OUT1 to ESC1", "12AWG", [(108, 418), (455, 418), (488, 370)]),
-    ("W_BATT", "J1 OUT2 to ESC2", "12AWG", [(80, 478), (80, 541)]),
-    ("W_BATT", "J1 OUT3 XT90 pigtail to U3", "20AWG", [(108, 440), (130, 438)]),
+    ("W_BATT", "Battery to S1 to wire splice", "10-12AWG", [(178, 470), (108, 470)]),
+    ("W_BATT", "Splice to ESC1", "12AWG", [(108, 418), (455, 418), (488, 370)]),
+    ("W_BATT", "Splice to ESC2", "12AWG", [(80, 478), (80, 541)]),
+    ("W_BATT", "Splice to U3", "20AWG", [(108, 440), (130, 438)]),
     ("W_PHASE", "ESC1 to M1 (x3)", "14-16AWG", [(488, 271), (472, 220), (325, 212)]),
     ("W_PHASE", "ESC2 to M2 (x3)", "14-16AWG", [(80, 639), (92, 690), (248, 690)]),
     ("W_5V", "U3 to Teensy VIN", "22AWG", [(186, 438), (208, 450)]),
