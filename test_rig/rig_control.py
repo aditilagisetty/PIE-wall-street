@@ -32,17 +32,19 @@ Keyboard controls (click on the app window first so it gets your key presses):
                     so the props can't jump to speed the moment you arm.
 
     Up / Down       Hold to raise or lower power smoothly (both props
-                    together). Speed per mode is in MODES below. Hold Shift
-                    too for slow, fine control.
+                    together; if they differ, the gap stays). Speed per mode
+                    is in MODES below. Hold Shift too for slow, fine control.
                     Max is MAX_THROTTLE_PCT below.
 
-    Left / Right    Hold to tilt both gimbals smoothly, TILT_RATE degrees per
-                    second. Hold Shift too for slow, fine control.
+    Left / Right    Hold to move both gimbals' outer axis smoothly, TILT_RATE
+                    degrees per second. Hold Shift too for slow, fine control.
                     If the gimbals are at different angles, both move by the
                     same amount (the gap between them stays).
 
-    W / S           Hold to move both gimbals' 2nd axis (W = positive,
+    W / S           Hold to move both gimbals' inner axis (W = positive,
                     S = negative), TILT_RATE degrees per second. Shift = slow.
+
+    I               Zero the IMU here (hold the car still 1 s).
 
     Q / E           Hold to steer the front wheels (Q = negative, E = positive),
                     STEER_RATE degrees per second. Hold Shift too for slow.
@@ -64,17 +66,21 @@ Power modes (pick one above the power slider):
                 MOTOR_CURVE. No current sensor, so this is an estimate.
     Put your own RCBenchmark numbers in MOTOR_CURVE to match your motors.
 
-Gimbal sliders:
-    "Both gimbals" moves both to the same angle.
-    "Gimbal 1" and "Gimbal 2" move just that one.
+Props, outer axis, inner axis: each has three sliders.
+    "Both ..." sets both to the same value.
+    "Prop 1" / "Prop 2" or "Gimbal 1" / "Gimbal 2" set just that one.
     Same angle = both props tilt the same way. The Teensy flips gimbal 2
-    for you, since it's mounted on the other side of the car.
+    (both axes) for you, since it's mounted on the other side of the car.
+    Outer axis = the main gimbal servo (SV1/SV2); inner axis = the 2nd servo
+    on each gimbal (SV3/SV4).
 To go to an exact value, type it in the box next to the slider and press
 Enter (or Set). The Teensy glides there smoothly; it never jumps.
 
-2nd axis (one more servo per gimbal):
-    "2nd axis: both gimbals" moves both 2nd-axis servos to the same angle.
-    The Teensy flips gimbal 2's 2nd axis (AXIS2_DIR in test_rig.ino).
+IMU (big readout at the top, also on the angle graph):
+    Zero here     pitch/roll/yaw become 0 where the car sits now (hold still
+                  1 s). Saved on the Teensy.
+    True zero     forget "Zero here": pitch/roll measured from real level
+                  (gravity). Right only if the IMU board is mounted flat.
 
 Steering (front wheels):
     0 = straight, - turns one way, + turns the other
@@ -158,8 +164,8 @@ STEER_RATE = 60                    # degrees per second (Q / E keys)
 STEER_RATE_SLOW = 12
 KEY_TICK_MS = 15
 ZERO_STEP = 0.5                    # -/+ buttons in the zero box (deg)
-ZERO_NAMES = ["Gimbal 1", "Gimbal 2", "Steer 1", "Steer 2",    # z 1..6 on the Teensy
-              "G1 ax 2", "G2 ax 2"]
+ZERO_NAMES = ["G1 outer", "G2 outer", "Steer 1", "Steer 2",    # z 1..6 on the Teensy
+              "G1 inner", "G2 inner"]
 
 
 _THR, _RPM, _THRUST, _AMPS = (np.array(col, dtype=float) for col in zip(*MOTOR_CURVE))
@@ -349,58 +355,73 @@ class App:
         self.rec_btn = ttk.Button(top, text="Start recording", command=self.toggle_record)
         self.rec_btn.pack(side="right", padx=4)
 
+        # IMU readout, big, right under the top bar
+        imu_bar = ttk.Frame(self.root, padding=(6, 0, 6, 4))
+        imu_bar.pack(fill="x")
+        ttk.Label(imu_bar, text="IMU", font=("Segoe UI", 12, "bold")).pack(side="left", padx=(0, 10))
+        self.pitch_lbl = tk.Label(imu_bar, text="pitch   --", font=("Consolas", 20, "bold"), fg="#1565c0", width=15, anchor="w")
+        self.pitch_lbl.pack(side="left")
+        self.roll_lbl = tk.Label(imu_bar, text="roll   --", font=("Consolas", 20, "bold"), fg="#2e7d32", width=15, anchor="w")
+        self.roll_lbl.pack(side="left", padx=(10, 0))
+        self.yaw_lbl = ttk.Label(imu_bar, text="yaw --", font=("Consolas", 11))
+        self.yaw_lbl.pack(side="left", padx=(10, 0))
+        ttk.Button(imu_bar, text="Zero here  (I)", command=self.zero_imu).pack(side="left", padx=(16, 4))
+        ttk.Button(imu_bar, text="True zero (real level)", command=self.true_zero_imu).pack(side="left", padx=4)
+
         body = ttk.Frame(self.root, padding=6)
         body.pack(fill="both", expand=True)
 
+        sliders = ttk.Frame(body)
+        sliders.pack(side="left", fill="y", padx=(0, 10))
         controls = ttk.Frame(body, width=260)
         controls.pack(side="left", fill="y", padx=(0, 8))
 
-        # Power slider: throttle % or amps per motor (throttle_var holds the slider value)
-        mode_row = ttk.Frame(controls)
+        # Props. Slider values are in the picked mode's units (us, %, A).
+        pbox = ttk.LabelFrame(sliders, text="Props", padding=4)
+        pbox.pack(anchor="w", fill="x", pady=(0, 6))
+        mode_row = ttk.Frame(pbox)
         mode_row.pack(anchor="w")
         self.mode_var = tk.StringVar(value="us")
         self.prev_mode = "us"
         for value, text in (("us", "ESC us"), ("throttle", "Throttle %"), ("amps", "Amps")):
             ttk.Radiobutton(mode_row, text=text, value=value, variable=self.mode_var,
                             command=self.change_mode).pack(side="left", padx=(0, 8))
-        self.power_title = ttk.Label(controls)
+        self.power_title = ttk.Label(pbox)
         self.power_title.pack(anchor="w")
-        self.throttle_var = tk.DoubleVar(value=self.power_min())
-        self.power_scale = ttk.Scale(controls, from_=self.power_min(), to=self.power_max(),
-                                     variable=self.throttle_var, orient="horizontal", length=240)
-        self.power_scale.pack(anchor="w")
-        self.throttle_entry_var = self._value_box(controls, self.set_throttle_from_box)
-        self.throttle_lbl = ttk.Label(controls, text="0 %", wraplength=240)
-        self.throttle_lbl.pack(anchor="w", pady=(0, 10))
+        self.throttle_var = tk.DoubleVar(value=self.power_min())        # "both props" slider
+        self.p_vars = [tk.DoubleVar(value=self.power_min()), tk.DoubleVar(value=self.power_min())]
+        self.power_scales = []
+        self.throttle_entry_var, self.p_entry_vars = self._slider_group(
+            pbox, ["Both props", "Prop 1", "Prop 2"], self.throttle_var, self.p_vars,
+            self.power_min(), self.power_max(), self.set_power_both,
+            self.set_throttle_from_box, self.set_prop_from_box, self.power_scales)
+        self.throttle_lbl = ttk.Label(pbox, text="0 %", font=("Consolas", 8))
+        self.throttle_lbl.pack(anchor="w")
         self._update_power_title()
 
-        # "Both" slider sets both gimbals. Gimbal 1 / 2 sliders set just one.
-        ttk.Label(controls, text="Tilt: both gimbals (deg)").pack(anchor="w")
+        # Outer axis (main gimbal servos). "Both" sets both gimbals; Gimbal 1 / 2 set just one.
+        obox = ttk.LabelFrame(sliders, text="Outer axis (deg)   keys: Left / Right", padding=4)
+        obox.pack(anchor="w", fill="x", pady=(0, 6))
         self.tilt_var = tk.DoubleVar(value=0)
-        ttk.Scale(controls, from_=-GIMBAL_LIMIT_DEG, to=GIMBAL_LIMIT_DEG, variable=self.tilt_var,
-                  orient="horizontal", length=240,
-                  command=lambda v: self.set_both(float(v))).pack(anchor="w")
-        self.tilt_entry_var = self._value_box(controls, self.set_tilt_from_box)
-
         self.g_vars = [tk.DoubleVar(value=0), tk.DoubleVar(value=0)]
-        self.g_entry_vars = []
-        for i in range(2):
-            ttk.Label(controls, text=f"Tilt: gimbal {i + 1} only (deg)").pack(anchor="w", pady=(6, 0))
-            ttk.Scale(controls, from_=-GIMBAL_LIMIT_DEG, to=GIMBAL_LIMIT_DEG, variable=self.g_vars[i],
-                      orient="horizontal", length=240).pack(anchor="w")
-            self.g_entry_vars.append(self._value_box(controls, lambda n=i: self.set_one_from_box(n)))
+        self.tilt_entry_var, self.g_entry_vars = self._slider_group(
+            obox, ["Both gimbals", "Gimbal 1", "Gimbal 2"], self.tilt_var, self.g_vars,
+            -GIMBAL_LIMIT_DEG, GIMBAL_LIMIT_DEG, self.set_both,
+            self.set_tilt_from_box, self.set_one_from_box)
+        self.tilt_lbl = ttk.Label(obox, text="0 deg", font=("Consolas", 8))
+        self.tilt_lbl.pack(anchor="w")
 
-        self.tilt_lbl = ttk.Label(controls, text="0 deg")
-        self.tilt_lbl.pack(anchor="w", pady=(4, 0))
-        ttk.Button(controls, text="Level gimbals", command=self.level_gimbals).pack(anchor="w", pady=(2, 10))
-
-        # 2nd axis: one angle for both gimbals' 2nd-axis servos (Teensy mirrors gimbal 2)
-        ttk.Label(controls, text="2nd axis: both gimbals (deg)").pack(anchor="w")
+        # Inner axis (2nd servo on each gimbal; the Teensy mirrors gimbal 2)
+        ibox = ttk.LabelFrame(sliders, text="Inner axis (deg)   keys: W / S", padding=4)
+        ibox.pack(anchor="w", fill="x", pady=(0, 6))
         self.axis2_var = tk.DoubleVar(value=0)
-        ttk.Scale(controls, from_=-AXIS2_LIMIT_DEG, to=AXIS2_LIMIT_DEG, variable=self.axis2_var,
-                  orient="horizontal", length=240).pack(anchor="w")
-        self.axis2_entry_var = self._value_box(controls, self.set_axis2_from_box)
-        ttk.Label(controls, text="").pack(pady=(0, 4))
+        self.a2_vars = [tk.DoubleVar(value=0), tk.DoubleVar(value=0)]
+        self.axis2_entry_var, self.a2_entry_vars = self._slider_group(
+            ibox, ["Both gimbals", "Gimbal 1", "Gimbal 2"], self.axis2_var, self.a2_vars,
+            -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, self.set_axis2_both,
+            self.set_axis2_from_box, self.set_axis2_one_from_box)
+        ttk.Button(sliders, text="Level gimbals (both axes to 0)   L",
+                   command=self.level_gimbals).pack(anchor="w", pady=(0, 6))
 
         # Steering: one angle for both front wheels (Teensy code mirrors steer 2)
         ttk.Label(controls, text=f"Steering (deg, 0 = straight, max {STEER_LIMIT_DEG})").pack(anchor="w")
@@ -426,24 +447,17 @@ class App:
             ttk.Button(row, text="+", width=2, command=lambda n=i: self.set_zero(n, +ZERO_STEP)).pack(side="left")
             ttk.Button(row, text="Set", width=4, command=lambda n=i: self.set_zero(n)).pack(side="left", padx=2)
 
-        ttk.Label(controls, font=("Consolas", 9), justify="left", text=(
-            "Keys (click this window first)\n"
-            "  Space/Esc   STOP\n"
-            "  A           arm props\n"
-            "  Up/Down     hold: throttle up/down\n"
-            "  Left/Right  hold: tilt\n"
-            "  W/S         hold: 2nd axis\n"
-            "  Q/E         hold: steer\n"
-            "  + Shift     slow, fine control\n"
-            "  C           center steering\n"
-            "  L           level gimbals (both axes)\n"
-            "  I           zero IMU (hold still 1 s)\n"
-            "  R           record on/off")).pack(anchor="w")
+        ttk.Label(controls, font=("Consolas", 8), justify="left", text=(
+            "Keys (click this window first), Shift = slow\n"
+            " Space/Esc STOP   A arm    R record\n"
+            " Up/Down props    Left/Right outer   W/S inner\n"
+            " Q/E steer   C center   L level   I zero IMU")).pack(anchor="w")
 
-        ttk.Separator(controls).pack(fill="x", pady=8)
-        ttk.Button(controls, text="Zero IMU (pitch / roll / yaw)", command=self.zero_imu).pack(anchor="w", pady=(0, 6))
-        ttk.Button(controls, text="I2C check (servo driver + IMU)", command=self.check_i2c).pack(anchor="w", pady=(0, 6))
-        ttk.Button(controls, text="Shut down Pi", command=self.shutdown_pi).pack(anchor="w", pady=(0, 6))
+        ttk.Separator(controls).pack(fill="x", pady=6)
+        brow = ttk.Frame(controls)
+        brow.pack(anchor="w", pady=(0, 4))
+        ttk.Button(brow, text="I2C check", command=self.check_i2c).pack(side="left", padx=(0, 6))
+        ttk.Button(brow, text="Shut down Pi", command=self.shutdown_pi).pack(side="left")
         self.status_lbl = ttk.Label(controls, text="", justify="left", font=("Consolas", 10))
         self.status_lbl.pack(anchor="w")
 
@@ -452,18 +466,20 @@ class App:
         self.log_box = tk.Text(controls, width=34, height=7, font=("Consolas", 9), state="disabled")
         self.log_box.pack(anchor="w", fill="y", expand=True)
 
-        self.fig = Figure(figsize=(7.5, 6), dpi=90)
+        self.fig = Figure(figsize=(5.5, 6), dpi=90)
         self.ax_angle = self.fig.add_subplot(3, 1, 1)
         self.ax_rpm = self.fig.add_subplot(3, 1, 2, sharex=self.ax_angle)
         self.ax_xy = self.fig.add_subplot(3, 1, 3)
 
         self.ax_angle.set_ylabel("angle (deg)")
         self.ax_angle.set_ylim(-GIMBAL_LIMIT_DEG - 5, GIMBAL_LIMIT_DEG + 5)
-        self.l_g1, = self.ax_angle.plot([], [], label="gimbal 1")
-        self.l_g2, = self.ax_angle.plot([], [], label="gimbal 2", linestyle="--")
-        self.l_a2, = self.ax_angle.plot([], [], label="2nd axis (g1)", linestyle="-.")
+        self.l_g1, = self.ax_angle.plot([], [], label="outer g1")
+        self.l_g2, = self.ax_angle.plot([], [], label="outer g2", linestyle="--")
+        self.l_a2, = self.ax_angle.plot([], [], label="inner g1", linestyle="-.")
         self.l_st, = self.ax_angle.plot([], [], label="steering", linestyle=":")
-        self.ax_angle.legend(loc="upper left", fontsize=8)
+        self.l_pitch, = self.ax_angle.plot([], [], label="IMU pitch", color="#1565c0", linewidth=2)
+        self.l_roll, = self.ax_angle.plot([], [], label="IMU roll", color="#2e7d32", linewidth=2)
+        self.ax_angle.legend(loc="upper left", fontsize=7, ncol=3)
 
         self.ax_rpm.set_ylabel("prop RPM (estimated)")
         self.ax_rpm.set_xlabel("time (s)")
@@ -480,6 +496,32 @@ class App:
         self.canvas = FigureCanvasTkAgg(self.fig, master=body)
         self.canvas.get_tk_widget().pack(side="left", fill="both", expand=True)
         self.canvas.get_tk_widget().bind("<Configure>", lambda e: self._mark_layout(), add="+")
+
+    def _slider_group(self, parent, names, both_var, one_vars, lo, hi, on_both, both_box, one_box, scales=None):
+        """'Both' slider + one slider each for 1 and 2, each with a 'Go to' box. Returns the box vars."""
+        both_entry, one_entries = None, []
+        grid = ttk.Frame(parent)
+        grid.pack(anchor="w")
+        for k, name in enumerate(names):
+            ttk.Label(grid, text=name, font=("Segoe UI", 9, "bold" if k == 0 else "normal")).grid(
+                row=k, column=0, sticky="w", padx=(0, 6), pady=1)
+            var = both_var if k == 0 else one_vars[k - 1]
+            sc = ttk.Scale(grid, from_=lo, to=hi, variable=var, orient="horizontal", length=170,
+                           command=(lambda v: on_both(float(v))) if k == 0 else None)
+            sc.grid(row=k, column=1)
+            if scales is not None:
+                scales.append(sc)
+            ent_var = tk.StringVar()
+            ent = ttk.Entry(grid, textvariable=ent_var, width=6)
+            ent.grid(row=k, column=2, padx=(4, 0))
+            act = both_box if k == 0 else (lambda n=k - 1: one_box(n))
+            ent.bind("<Return>", lambda e, a=act: a())
+            ttk.Button(grid, text="Set", width=4, command=act).grid(row=k, column=3, padx=(2, 0))
+            if k == 0:
+                both_entry = ent_var
+            else:
+                one_entries.append(ent_var)
+        return both_entry, one_entries
 
     def _value_box(self, parent, on_set):
         """Small 'type a value' box + Set button under a slider."""
@@ -508,7 +550,19 @@ class App:
         v = self._read_box(self.throttle_entry_var, self.power_min(), self.power_max(),
                            self.mode()[0])
         if v is not None:
-            self.throttle_var.set(v)
+            self.set_power_both(v)
+
+    def set_prop_from_box(self, i):
+        v = self._read_box(self.p_entry_vars[i], self.power_min(), self.power_max(), f"Prop {i + 1}")
+        if v is not None:
+            self.p_vars[i].set(v)
+
+    def set_power_both(self, v):
+        """Both props at the same power (slider units)."""
+        v = min(self.power_max(), max(self.power_min(), v))
+        self.throttle_var.set(v)
+        for p in self.p_vars:
+            p.set(v)
 
     # Power modes: ESC us / Throttle % / Amps
 
@@ -521,25 +575,28 @@ class App:
     def power_max(self):
         return self.mode()[3]
 
-    def throttle_now(self):
-        """Throttle % to send, from the slider (converted from the mode's units)."""
-        t = self.mode()[6](self.throttle_var.get())
+    def prop_pct(self, i):
+        """Throttle % to send for prop i, from its slider (converted from the mode's units)."""
+        t = self.mode()[6](self.p_vars[i].get())
         return min(MAX_THROTTLE_PCT, max(0.0, t))
 
     def change_mode(self):
         # Keep the props at the same speed when switching
-        pct = self.mode(self.prev_mode)[6](self.throttle_var.get())
+        old, new = self.mode(self.prev_mode), self.mode(self.mode_var.get())
         self.prev_mode = self.mode_var.get()
-        v = self.mode()[7](pct)
-        self.power_scale.configure(from_=self.power_min(), to=self.power_max())
-        self.throttle_var.set(round(min(self.power_max(), max(self.power_min(), v)), 2))
-        self.throttle_entry_var.set("")
+        for sc in self.power_scales:
+            sc.configure(from_=self.power_min(), to=self.power_max())
+        for var in [self.throttle_var] + self.p_vars:
+            v = new[7](old[6](var.get()))
+            var.set(round(min(self.power_max(), max(self.power_min(), v)), 2))
+        for ev in [self.throttle_entry_var] + self.p_entry_vars:
+            ev.set("")
         self._update_power_title()
         self.root.focus_set()
 
     def _update_power_title(self):
         title, unit, lo, hi = self.mode()[:4]
-        self.power_title.configure(text=f"{title}, both props ({lo}-{hi} {unit})")
+        self.power_title.configure(text=f"{title} ({lo}-{hi} {unit})   keys: Up / Down")
 
     def set_tilt_from_box(self):
         v = self._read_box(self.tilt_entry_var, -GIMBAL_LIMIT_DEG, GIMBAL_LIMIT_DEG, "Tilt")
@@ -557,14 +614,26 @@ class App:
             self.steer_var.set(v)
 
     def set_axis2_from_box(self):
-        v = self._read_box(self.axis2_entry_var, -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, "2nd axis")
+        v = self._read_box(self.axis2_entry_var, -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, "Inner axis")
         if v is not None:
-            self.axis2_var.set(v)
+            self.set_axis2_both(v)
+
+    def set_axis2_one_from_box(self, i):
+        v = self._read_box(self.a2_entry_vars[i], -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, f"Gimbal {i + 1} inner axis")
+        if v is not None:
+            self.a2_vars[i].set(v)
+
+    def set_axis2_both(self, v):
+        """Both gimbals' inner axis at the same angle."""
+        v = min(AXIS2_LIMIT_DEG, max(-AXIS2_LIMIT_DEG, v))
+        self.axis2_var.set(v)
+        for a in self.a2_vars:
+            a.set(v)
 
     def level_gimbals(self):
         """Both axes of both gimbals back to 0."""
         self.set_both(0)
-        self.axis2_var.set(0)
+        self.set_axis2_both(0)
 
     def set_both(self, v):
         """Put both gimbals at the same angle."""
@@ -640,8 +709,10 @@ class App:
         tilt = ("Right" in self.held) - ("Left" in self.held)
         if thr:
             rate = self.mode()[5] if self.shift else self.mode()[4]
-            v = self.throttle_var.get() + thr * rate * dt
-            self.throttle_var.set(min(self.power_max(), max(self.power_min(), v)))
+            step = thr * rate * dt           # move both props by the same amount
+            for p in self.p_vars:
+                p.set(min(self.power_max(), max(self.power_min(), p.get() + step)))
+            self.throttle_var.set(sum(p.get() for p in self.p_vars) / 2)
         if tilt:
             rate = TILT_RATE_SLOW if self.shift else TILT_RATE
             step = tilt * rate * dt          # move both by the same amount
@@ -651,8 +722,10 @@ class App:
         ax2 = ("w" in self.held) - ("s" in self.held)
         if ax2:
             rate = TILT_RATE_SLOW if self.shift else TILT_RATE
-            v = self.axis2_var.get() + ax2 * rate * dt
-            self.axis2_var.set(min(AXIS2_LIMIT_DEG, max(-AXIS2_LIMIT_DEG, v)))
+            step = ax2 * rate * dt
+            for a in self.a2_vars:
+                a.set(min(AXIS2_LIMIT_DEG, max(-AXIS2_LIMIT_DEG, a.get() + step)))
+            self.axis2_var.set(sum(a.get() for a in self.a2_vars) / 2)
         steer = ("e" in self.held) - ("q" in self.held)
         if steer:
             rate = STEER_RATE_SLOW if self.shift else STEER_RATE
@@ -732,7 +805,7 @@ class App:
         self.link.send("a")
 
     def stop(self):
-        self.throttle_var.set(self.power_min())
+        self.set_power_both(self.power_min())
         self.cmd_throttle = 0
         if self.link:
             self.link.send("x")
@@ -747,6 +820,18 @@ class App:
             messagebox.showwarning("Rig Control", "Stop the props before zeroing the IMU.")
             return
         self.link.send("i")
+        self.root.focus_set()
+
+    def true_zero_imu(self):
+        """Forget the 'zero here' so pitch/roll are from real level (gravity). Assumes the IMU is mounted flat."""
+        if not self.link:
+            self.log("connect first")
+            return
+        if not messagebox.askyesno("Rig Control", "Use true zero?\n\nPitch and roll will be measured from real level "
+                                   "(gravity) instead of where you last pressed 'Zero here'.\n"
+                                   "Only right if the IMU board is mounted flat and square on the car."):
+            return
+        self.link.send("u")
         self.root.focus_set()
 
     def check_i2c(self):
@@ -807,20 +892,19 @@ class App:
 
     def tick_control(self):
         """Read the sliders (keys move them too), send to the Teensy."""
-        self.cmd_throttle = round(self.throttle_now(), 1)
+        t1, t2 = (round(self.prop_pct(i), 1) for i in range(2))
+        self.cmd_throttle = max(t1, t2)
         g1, g2 = (round(g.get(), 1) for g in self.g_vars)
         self.cmd_tilt = (g1 + g2) / 2
-        t = self.cmd_throttle
-        self.throttle_lbl.configure(text=f"{pct_to_us(t):.0f} us = {t:.1f} %\n"
-                                         f"est. per motor: ~{estimate_amps(t):.1f} A, "
-                                         f"~{estimate_rpm(t):.0f} RPM, {estimate_thrust_g(t):.0f} g")
+        self.throttle_lbl.configure(text="\n".join(
+            f"prop {i + 1}: {pct_to_us(t):.0f}us {t:4.1f}% ~{estimate_amps(t):.1f}A "
+            f"~{estimate_rpm(t):.0f}rpm {estimate_thrust_g(t):.0f}g" for i, t in enumerate((t1, t2))))
         self.tilt_lbl.configure(text=f"gimbal 1: {g1:+.1f} deg    gimbal 2: {g2:+.1f} deg")
         steer = round(self.steer_var.get(), 1)
-        a2 = round(self.axis2_var.get(), 1)
+        a21, a22 = (round(a.get(), 1) for a in self.a2_vars)
 
         if self.link:
-            t = self.cmd_throttle
-            self.link.send(f"s {g1} {g2} {t} {t} {steer} {a2} {a2}")
+            self.link.send(f"s {g1} {g2} {t1} {t2} {steer} {a21} {a22}")
         self.root.after(SEND_EVERY_MS, self.tick_control)
 
     def tick_read(self):
@@ -894,17 +978,23 @@ class App:
             f"props:      {'ARMED' if self.armed else 'disarmed'}",
             f"recording:  {'YES' if self.rec_file else 'no'}",
         ]
-        if self.latest:
-            r = self.latest
-            if math.isnan(r["pitch_deg"]):
-                imu = ["IMU:        not ready"]
-            else:
-                imu = [f"pitch:      {r['pitch_deg']:+6.1f} deg  (+ = nose up)",
-                       f"roll:       {r['roll_deg']:+6.1f} deg  (+ = right down)",
-                       f"yaw:        {r['yaw_deg']:+6.1f} deg  (drifts)"]
-            lines += [""] + imu + ["",
-                      f"gimbal 1/2: {r['gimbal1_deg']:+.1f} / {r['gimbal2_deg']:+.1f} deg",
-                      f"2nd axis:   {r['axis2_1_deg']:+.1f} / {r['axis2_2_deg']:+.1f} deg",
+        r = self.latest
+        if not self.link or r is None:
+            self.pitch_lbl.configure(text="pitch   --")
+            self.roll_lbl.configure(text="roll   --")
+            self.yaw_lbl.configure(text="not connected")
+        elif math.isnan(r["pitch_deg"]):
+            self.pitch_lbl.configure(text="pitch   --")
+            self.roll_lbl.configure(text="roll   --")
+            self.yaw_lbl.configure(text="no IMU data (wired? try I2C check)")
+        else:
+            self.pitch_lbl.configure(text=f"pitch {r['pitch_deg']:+6.1f}°")
+            self.roll_lbl.configure(text=f"roll {r['roll_deg']:+6.1f}°")
+            self.yaw_lbl.configure(text=f"yaw {r['yaw_deg']:+.1f}° (drifts)\n+pitch = nose up, +roll = right down")
+        if r:
+            lines += ["",
+                      f"outer 1/2:  {r['gimbal1_deg']:+.1f} / {r['gimbal2_deg']:+.1f} deg",
+                      f"inner 1/2:  {r['axis2_1_deg']:+.1f} / {r['axis2_2_deg']:+.1f} deg",
                       f"steering:   {r['steer_deg']:+.1f} deg",
                       f"throttle:   {r['throttle1_pct']:.1f} / {r['throttle2_pct']:.1f} %",
                       f"RPM est:    {r['rpm1_est']} / {r['rpm2_est']}",
@@ -935,6 +1025,8 @@ class App:
             self.l_g2.set_data(t, [r["gimbal2_deg"] for r in rows])
             self.l_a2.set_data(t, [r["axis2_1_deg"] for r in rows])
             self.l_st.set_data(t, [r["steer_deg"] for r in rows])
+            self.l_pitch.set_data(t, [r["pitch_deg"] for r in rows])
+            self.l_roll.set_data(t, [r["roll_deg"] for r in rows])
             self.l_r1e.set_data(t, [r["rpm1_est"] for r in rows])
             self.l_r2e.set_data(t, [r["rpm2_est"] for r in rows])
             self.ax_angle.set_xlim(max(0, t[-1] - PLOT_SECONDS), max(PLOT_SECONDS, t[-1]))
@@ -972,5 +1064,9 @@ class App:
 
 if __name__ == "__main__":
     root = tk.Tk()
+    try:
+        root.state("zoomed")               # full screen size on Windows, so nothing is cut off
+    except tk.TclError:
+        pass
     App(root)
     root.mainloop()

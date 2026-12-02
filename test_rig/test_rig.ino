@@ -50,6 +50,9 @@
  *   i               zero the IMU: hold the car still and level for 1 s.
  *                   Pitch, roll and yaw all become 0 here. The pitch/roll zero
  *                   is saved; yaw starts at 0 on every power-up.
+ *   u               IMU true zero: forget the "i" zero, so pitch/roll are
+ *                   measured from real level (gravity). Right only if the IMU
+ *                   board is mounted flat and square. Saved.
  *
  * IMU (ICM-45686 on I2C, 0x68 or 0x69, found automatically):
  *   pitch + = nose up, roll + = right side down, yaw + = turned left.
@@ -723,17 +726,24 @@ void handleLine(char *line) {
     if (armed) {
       out.println(F("# disarm before zeroing the IMU"));
     } else if (imuMode == IMU_OFF) {
-      out.println(F("# no IMU found (check SDA 18, SCL 19, 3.3V, GND)"));
+      out.println(F("# no IMU found (check SDA1 17, SCL1 16, 3.3V, GND)"));
     } else if (imuMode != IMU_RUN) {
       out.println(F("# IMU busy, try again in a second"));
     } else {
       startImuCal(IMU_CAL_ZERO);
       out.println(F("# zeroing IMU: hold the car still for 1 s..."));
     }
+  } else if (c == 'u') {
+    // True zero: forget the saved zero, so pitch/roll are measured from real level (gravity).
+    // Only right if the IMU board is mounted flat and square on the car.
+    imuMount[0] = 1; imuMount[1] = imuMount[2] = imuMount[3] = 0;
+    saveImuZero();
+    imuYaw0 = quatYaw(imuQ);               // yaw starts at 0 from here
+    out.println(F("# IMU true zero: pitch/roll now from real level (gravity), saved"));
   } else if (c == 'b') {
     scanI2C();
   } else if (c != '\0') {
-    out.println(F("# unknown command (s a x z i b)"));
+    out.println(F("# unknown command (s a x z i u b)"));
   }
 }
 
