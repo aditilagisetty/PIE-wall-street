@@ -6357,26 +6357,6 @@
 		)
 		(uuid "55c4187b-1d7d-477a-8821-696a80f0cd14")
 	)
-	(label "IR1_XSHUT"
-		(at 307.34 116.84 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "f0889b05-d20e-48df-a009-07f491aa7767")
-	)
-	(label "IR2_XSHUT"
-		(at 307.34 119.38 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "343296c0-2722-4f44-97dc-3134dae1e443")
-	)
 	(symbol
 		(lib_id "wallstreet:ICM45686_Module")
 		(at 381 99.06 0)
@@ -6600,367 +6580,6 @@
 		(color 0 0 0 0)
 		(uuid "73bd0c68-e27c-4c0e-94f8-954315a7bb3d")
 	)
-	(symbol
-		(lib_id "wallstreet:VL53L1X")
-		(at 381 134.62 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "bac471d8-53f6-426a-a844-db678234ee06")
-		(property "Reference" "IR1"
-			(at 373.38 124.46 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Value" "Pololu VL53L1X (IR ToF)"
-			(at 373.38 144.78 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 381 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "https://www.pololu.com/product/3415"
-			(at 381 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "01739746-60a4-4a6e-8058-cb9a9259ea62")
-		)
-		(pin "3"
-			(uuid "dc5bde78-3199-4744-9ce2-4484bf20176f")
-		)
-		(pin "4"
-			(uuid "3399041d-d6d2-40f8-9c89-60c82e05cee5")
-		)
-		(pin "5"
-			(uuid "6b8cf851-3db3-41a7-90d7-390305c2cc7e")
-		)
-		(pin "6"
-			(uuid "28d77587-1510-4210-8e18-b4d491ea7be7")
-		)
-		(pin "2"
-			(uuid "9a5903cb-efc1-4d82-a2d1-d49921e83b7e")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "IR1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 370.84 128.27)
-			(xy 368.3 128.27)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "82ba229d-82d4-4779-b5f8-1dda10c28c14")
-	)
-	(label "+3V3"
-		(at 368.3 128.27 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "c6354acd-6f72-46ce-b791-ea2a4ef9266f")
-	)
-	(no_connect
-		(at 370.84 138.43)
-		(uuid "649d885a-8548-4c6b-b9fb-f8550596fcb7")
-	)
-	(wire
-		(pts
-			(xy 370.84 140.97)
-			(xy 368.3 140.97)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b08b162b-84f6-4f0c-9fae-cd090bd8be44")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 368.3 140.97 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "afc942c4-9769-4b70-a503-18567df0f674")
-		(property "Reference" "#PWR018"
-			(at 368.3 147.32 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 368.3 144.78 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 368.3 140.97 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 368.3 140.97 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "b4ded866-7bc6-44f8-8a9a-5e45fd434a5c")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR018")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "wallstreet:VL53L1X")
-		(at 381 167.64 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "744b75f5-8cb0-4427-bbea-ec1679b830d9")
-		(property "Reference" "IR2"
-			(at 373.38 157.48 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Value" "Pololu VL53L1X (IR ToF)"
-			(at 373.38 177.8 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 381 167.64 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "https://www.pololu.com/product/3415"
-			(at 381 167.64 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "f840929f-0238-417c-a142-eace4f4b3efa")
-		)
-		(pin "3"
-			(uuid "aa5d53a6-53b3-46ba-b051-474a1bfb4e7b")
-		)
-		(pin "4"
-			(uuid "59efe8e6-69a5-4780-b793-1bd255f892f8")
-		)
-		(pin "5"
-			(uuid "b26043db-056c-4cb9-b9d6-2b4eaad01042")
-		)
-		(pin "6"
-			(uuid "5a7c2065-eb05-4f3a-95e1-1cf100d916b6")
-		)
-		(pin "2"
-			(uuid "a1c94136-6d24-4178-b7b2-eb27af31c21f")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "IR2")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 370.84 161.29)
-			(xy 368.3 161.29)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "458a2435-39c3-4b72-b2c0-18b882af3dc6")
-	)
-	(label "+3V3"
-		(at 368.3 161.29 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "75613b20-d4c8-432e-afc5-2ff803254889")
-	)
-	(no_connect
-		(at 370.84 171.45)
-		(uuid "fd4c1dbd-e40d-4256-b5e6-756c55a6b3ad")
-	)
-	(wire
-		(pts
-			(xy 370.84 173.99)
-			(xy 368.3 173.99)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "f462a9a5-d24d-4ad0-ad8c-75ddd5612128")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 368.3 173.99 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "76cffc57-3c88-4815-b6c2-432f55a94013")
-		(property "Reference" "#PWR019"
-			(at 368.3 180.34 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 368.3 177.8 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 368.3 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 368.3 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "2dd86a00-d463-435b-9387-28a7ee4490f0")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR019")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 345.44 92.71)
-			(xy 345.44 111.76)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1589e1dc-1e9e-4f2a-a838-d336dba3ca90")
-	)
-	(wire
-		(pts
-			(xy 345.44 130.81)
-			(xy 345.44 163.83)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e53a7200-b849-41d6-abcd-60a704b9465d")
-	)
-	(wire
-		(pts
-			(xy 304.8 111.76)
-			(xy 345.44 111.76)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ebf47123-6548-40d0-a6e8-d78076be2add")
-	)
 	(wire
 		(pts
 			(xy 345.44 92.71)
@@ -6974,61 +6593,6 @@
 	)
 	(wire
 		(pts
-			(xy 345.44 130.81)
-			(xy 370.84 130.81)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "fb917b28-6b93-44fc-80e5-3f49a70d7d34")
-	)
-	(wire
-		(pts
-			(xy 345.44 163.83)
-			(xy 370.84 163.83)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c892c0ab-3bf6-4b08-b409-c9605f1f3e04")
-	)
-	(wire
-		(pts
-			(xy 350.52 95.25)
-			(xy 350.52 114.3)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "09db8137-8946-4966-b427-697056ac0052")
-	)
-	(wire
-		(pts
-			(xy 350.52 133.35)
-			(xy 350.52 166.37)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6995a09c-264e-416e-b218-749662f1177a")
-	)
-	(wire
-		(pts
-			(xy 304.8 114.3)
-			(xy 350.52 114.3)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "55d112fb-a6f0-4b89-930a-2f1bd091e57f")
-	)
-	(wire
-		(pts
 			(xy 350.52 95.25)
 			(xy 370.84 95.25)
 		)
@@ -7037,94 +6601,6 @@
 			(type default)
 		)
 		(uuid "7e540c8e-6bd9-4bc8-b65b-6749145235d2")
-	)
-	(wire
-		(pts
-			(xy 350.52 133.35)
-			(xy 370.84 133.35)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d8161064-fb60-4a89-b165-819718cc3915")
-	)
-	(wire
-		(pts
-			(xy 350.52 166.37)
-			(xy 370.84 166.37)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6b79c12e-1391-43ab-8714-af27a243c860")
-	)
-	(wire
-		(pts
-			(xy 304.8 116.84)
-			(xy 335.28 116.84)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "52c7314d-702f-42ad-8d38-999a33fe7a4c")
-	)
-	(wire
-		(pts
-			(xy 335.28 116.84)
-			(xy 335.28 135.89)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "2dc3dc19-a269-4820-82f8-494142780d17")
-	)
-	(wire
-		(pts
-			(xy 335.28 135.89)
-			(xy 370.84 135.89)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "86c765a6-6bed-43dd-a250-369770c02dd4")
-	)
-	(wire
-		(pts
-			(xy 304.8 119.38)
-			(xy 330.2 119.38)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d28d4972-f7b1-4a6f-9125-cc5c66aa52c5")
-	)
-	(wire
-		(pts
-			(xy 330.2 119.38)
-			(xy 330.2 168.91)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "59fde715-a86e-4806-9281-1487098da296")
-	)
-	(wire
-		(pts
-			(xy 330.2 168.91)
-			(xy 370.84 168.91)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "61acdb83-8dba-4978-923c-4684065a12c0")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -7482,7 +6958,7 @@
 	)
 	(text "ICM45686 module 601N1. Board order: VCC GND SCL SDA SA0 CS INT1 INT2.\nCS to 3.3V = I2C mode. SA0 to GND = address 0x68 (firmware also finds 0x69)."
 		(exclude_from_sim no)
-		(at 365.76 114.3 0)
+		(at 330.2 116.84 0)
 		(effects
 			(font
 				(size 1 1)
@@ -7491,9 +6967,9 @@
 		)
 		(uuid "9b7063aa-710b-48b0-90f5-a249246242c1")
 	)
-	(text "IR1, IR2 share I2C bus 1 (Teensy 17 SDA1 / 16 SCL1, 100 kHz). Teensy holds one in reset\n(XSHUT low) at startup to give each its own address.\nIMU1, IR1, IR2 are wired but not used by the firmware yet."
+	(text "IMU1 is alone on I2C bus 1 (Teensy 17 SDA1 / 16 SCL1, 400 kHz).\nU4 servo driver is alone on bus 0 (Teensy 18 SDA / 19 SCL). Both wired straight to the Teensy.\nNo IR sensors: Teensy 20 and 21 are free."
 		(exclude_from_sim no)
-		(at 365.76 180.34 0)
+		(at 330.2 124.46 0)
 		(effects
 			(font
 				(size 1 1)
@@ -7515,7 +6991,7 @@
 	)
 	(text "NOTES"
 		(exclude_from_sim no)
-		(at 20.32 220.98 0)
+		(at 20.32 215.90 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -7525,9 +7001,9 @@
 		)
 		(uuid "44b71f89-ee14-42b7-bd89-b492c7ffc09d")
 	)
-	(text "1. Kill switch S1 must be DC rated for 48 V (pack is 25.2 V full) and 30 A or more.\n2. U3 is an AOICRIE LM2596 adjustable buck module (IN- and OUT- are the same GND).\n   Set its pot with a meter to 5.1 V BEFORE connecting anything.\n3. U3 powers the Teensy, Pi and all 6 servos. Servos never get power through the Teensy;\n   the Teensy tells U4 what to do over I2C and U4 makes the pulses (common GND). Run two separate + wires from U3 OUT+:\n   one to Teensy VIN / Pi, one to the V+ pin on servo driver U4's 6-pin header.\n   Limit is ~3 A total. If the Pi / Teensy reset or U3 gets hot when servos strain,\n   add a 2nd LM2596 just for the servos.\n4. Teensy 4.0 pins are 3.3 V only. Never connect a 5 V signal to a Teensy pin.\n5. U4 logic (VCC), IMU and IR sensors run from the Teensy 3.3V pin, so I2C stays at 3.3 V.\n6. If the Teensy USB is plugged in while VIN is powered, cut the VIN-VUSB pad.\n7. ESC red BEC wires (BEC_5V) stay unconnected and taped off.\n8. All grounds are common (every GND symbol is the same net).\n9. Optional: 60 A fuse in the + wire right after the battery.\n10. C1-C4 at U3's IN / OUT terminals; C5-C6 in U4's green screw terminal (same V+ rail as the header pin). Short leads.\n    Input caps must be 50 V rated (pack is 25.2 V full). Electrolytic stripe (-) goes to GND.\n11. J1: XT90 3-way PARALLEL splitter cable after S1 (1 in, 3 out, 10-12 AWG; not series, not XT60).\n    OUT1 -> ESC1, OUT2 -> ESC2, OUT3 -> U3 via a short XT90 pigtail (same plug as the ESCs) soldered to U3 IN.\n    The input leg carries both motors' current: 10 AWG is best there.\n12. U4: PCA9685 16-ch servo driver, I2C address 0x40 (A0-A5 pads left open).\n    Servos plug into its 3-pin rows (PWM yellow, V+ red, GND black): ch 0 SV1, 1 SV2, 2 SV3, 3 SV4, 4 ST1, 5 ST2.\n    +5V from U3 into the V+ pin of its 6-pin header (same rail as the screw terminal). VCC = Teensy 3.3V.\n    Header pin is ~1 A: if servos twitch or the pin gets warm, move the +5V/GND pair to the screw terminal.\n    OE left open = outputs on.\n    Its 10k SDA/SCL pull-ups serve the whole I2C bus. Teensy pins 4-9 are now free.\n13. Two I2C buses. J3 = bus 0 (Teensy 18 SDA / 19 SCL, 400 kHz): U4 servo driver + IMU1.\n    J4 = bus 1 (Teensy 17 SDA1 / 16 SCL1, 100 kHz): IR1 + IR2 (long leads to the front).\n    Each bus needs pull-ups: U4's board has them (bus 0); the IR boards have them (bus 1).\n    If an IR board has none, add 2.2k from SDA1 and SCL1 to 3V3 at J4."
+	(text "1. Kill switch S1 must be DC rated for 48 V (pack is 25.2 V full) and 30 A or more.\n2. U3 is an AOICRIE LM2596 adjustable buck module (IN- and OUT- are the same GND).\n   Set its pot with a meter to 5.1 V BEFORE connecting anything.\n3. U3 powers the Teensy, Pi and all 6 servos. Servos never get power through the Teensy;\n   the Teensy tells U4 what to do over I2C and U4 makes the pulses (common GND). Run two separate + wires from U3 OUT+:\n   one to Teensy VIN / Pi, one to the V+ pin on servo driver U4's 6-pin header.\n   Limit is ~3 A total. If the Pi / Teensy reset or U3 gets hot when servos strain,\n   add a 2nd LM2596 just for the servos.\n4. Teensy 4.0 pins are 3.3 V only. Never connect a 5 V signal to a Teensy pin.\n5. The IMU runs from the Teensy 3.3V pin. U4 logic (VCC) runs from U3's +5V (team choice, see note 12).\n6. If the Teensy USB is plugged in while VIN is powered, cut the VIN-VUSB pad.\n7. ESC red BEC wires (BEC_5V) stay unconnected and taped off.\n8. All grounds are common (every GND symbol is the same net).\n9. Optional: 60 A fuse in the + wire right after the battery.\n10. C1-C4 at U3's IN / OUT terminals; C5-C6 in U4's green screw terminal (same V+ rail as the header pin). Short leads.\n    Input caps must be 50 V rated (pack is 25.2 V full). Electrolytic stripe (-) goes to GND.\n11. J1: XT90 3-way PARALLEL splitter cable after S1 (1 in, 3 out, 10-12 AWG; not series, not XT60).\n    OUT1 -> ESC1, OUT2 -> ESC2, OUT3 -> U3 via a short XT90 pigtail (same plug as the ESCs) soldered to U3 IN.\n    The input leg carries both motors' current: 10 AWG is best there.\n12. U4: PCA9685 16-ch servo driver, I2C address 0x40 (A0-A5 pads left open).\n    Servos plug into its 3-pin rows (PWM yellow, V+ red, GND black): ch 0 SV1, 1 SV2, 2 SV3, 3 SV4, 4 ST1, 5 ST2.\n    +5V from U3 into the V+ pin of its 6-pin header (same rail as the screw terminal). VCC = +5V from U3.\n    WARNING: U4's 10k pull-ups go to VCC, so bus 0 (Teensy 18/19) idles at 5 V. Teensy pins are 3.3 V max.\n    Safe fixes: VCC to Teensy 3.3V, or a BSS138 I2C level shifter, or remove U4's pull-ups + 4.7k to 3V3.\n    Header pin is ~1 A: if servos twitch or the pin gets warm, move the +5V/GND pair to the screw terminal.\n    OE left open = outputs on.\n    Its 10k SDA/SCL pull-ups serve bus 0. Teensy pins 4-6, 9, 14, 15, 20, 21 are free.\n13. No perfboard: every wire goes straight to the Teensy pin. Two I2C buses, one device each:\n    bus 0 = Teensy 18 SDA / 19 SCL: U4. bus 1 = Teensy 17 SDA1 / 16 SCL1: IMU1. Both 400 kHz.\n    U4's board has bus 0 pull-ups. If the IMU isn't found, add 4.7k from SDA1 and SCL1 to 3V3."
 		(exclude_from_sim no)
-		(at 20.32 226.06 0)
+		(at 20.32 220.98 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -7548,7 +7024,7 @@
 		)
 		(uuid "9f66d4ca-1698-4598-96c4-f3f203dfda33")
 	)
-	(text "W1\nW2\nW3\nW4\nW5\nW6\nW7\nW8\nW9\nW10\nW11\nW12\nW13\nW14\nW15\nW16\nW17\nW18\nW19\nW20\nW21\nW22\nW23"
+	(text "W1\nW2\nW3\nW4\nW5\nW6\nW7\nW8\nW9\nW10\nW11\nW12\nW13\nW14\nW15\nW16\nW17\nW18\nW19\nW20\nW21"
 		(exclude_from_sim no)
 		(at 297.18 208.28 0)
 		(effects
@@ -7559,7 +7035,7 @@
 		)
 		(uuid "a104ad50-169f-4069-a124-773d4596b7b7")
 	)
-	(text "BATT_RAW\nVBAT\nGND\nM1_A/B/C\nM2_A/B/C\nESC1_SIG\nESC2_SIG\n+5V (Teensy, Pi)\n+5V (servos)\nSERVO1_SIG\nSERVO2_SIG\nUART_TX2\nUART_RX2\nI2C_SDA\nI2C_SCL\n+3V3\nIR1_XSHUT\nIR2_XSHUT\nSERVO3/4_SIG\nSTEER1_SIG\nSTEER2_SIG\nI2C1_SDA\nI2C1_SCL"
+	(text "BATT_RAW\nVBAT\nGND\nM1_A/B/C\nM2_A/B/C\nESC1_SIG\nESC2_SIG\n+5V (Teensy, Pi)\n+5V (servos)\nSERVO1_SIG\nSERVO2_SIG\nUART_TX2\nUART_RX2\nI2C_SDA\nI2C_SCL\n+3V3\nSERVO3/4_SIG\nSTEER1_SIG\nSTEER2_SIG\nI2C1_SDA\nI2C1_SCL"
 		(exclude_from_sim no)
 		(at 305.18 208.28 0)
 		(effects
@@ -7570,7 +7046,7 @@
 		)
 		(uuid "f074b945-4aa9-4f15-a22a-ab93a0e1ea54")
 	)
-	(text "BT1 + to S1\nS1 to J1 splitter (ESC1, ESC2, U3)\nBT1 - to everything\nESC1 to motor 1\nESC2 to motor 2\nESC1 signal to Teensy 2\nESC2 signal to Teensy 3\nU3 OUT+ to Teensy VIN, Pi pin 2\nU3 OUT+ to U4 header V+ (own wire)\nSV1 to U4 ch 0\nSV2 to U4 ch 1\nTeensy 8 (TX2) to Pi pin 10 (RXD)\nPi pin 8 (TXD) to Teensy 7 (RX2)\nTeensy 18 to J3: U4, IMU\nTeensy 19 to J3: U4, IMU\nTeensy 3.3V to J3, J4: U4, IMU, IR1, IR2\nTeensy 20 to IR1 XSHUT\nTeensy 21 to IR2 XSHUT\nSV3 to U4 ch 2, SV4 to U4 ch 3\nST1 to U4 ch 4\nST2 to U4 ch 5\nTeensy 17 (SDA1) to J4: IR1, IR2\nTeensy 16 (SCL1) to J4: IR1, IR2"
+	(text "BT1 + to S1\nS1 to J1 splitter (ESC1, ESC2, U3)\nBT1 - to everything\nESC1 to motor 1\nESC2 to motor 2\nESC1 signal to Teensy 2\nESC2 signal to Teensy 3\nU3 OUT+ to Teensy VIN, Pi pin 2\nU3 OUT+ to U4 header V+ (own wire)\nSV1 to U4 ch 0\nSV2 to U4 ch 1\nTeensy 8 (TX2) to Pi pin 10 (RXD)\nPi pin 8 (TXD) to Teensy 7 (RX2)\nTeensy 18 to U4 SDA\nTeensy 19 to U4 SCL\nTeensy 3.3V to IMU; U3 +5V to U4 VCC\nSV3 to U4 ch 2, SV4 to U4 ch 3\nST1 to U4 ch 4\nST2 to U4 ch 5\nTeensy 17 (SDA1) to IMU SDA\nTeensy 16 (SCL1) to IMU SCL"
 		(exclude_from_sim no)
 		(at 327.18 208.28 0)
 		(effects
@@ -8775,203 +8251,6 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "wallstreet:I2C_Junction")
-		(at 182.88 256.54 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "304e83d4-5957-4cc6-9010-1a8ff5cdbe44")
-		(property "Reference" "J3"
-			(at 176.53 248.92 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Value" "I2C junction, bus 0 (U4, IMU)"
-			(at 176.53 264.16 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 182.88 256.54 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 182.88 256.54 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "b894d2f8-114c-438a-8d32-15077f9cc234")
-		)
-		(pin "2"
-			(uuid "448beeff-d6c7-4734-9de7-2d8be8f3a15e")
-		)
-		(pin "3"
-			(uuid "67d685b0-731a-4b58-b92d-bf5d80bc4cd0")
-		)
-		(pin "4"
-			(uuid "23ff4e37-3739-4895-86ba-3a68d26bb102")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "J3")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 173.99 252.73)
-			(xy 171.45 252.73)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "cf006ccd-f05c-4dd5-9754-f7e4826fc73e")
-	)
-	(label "I2C_SDA"
-		(at 171.45 252.73 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "b079ec21-0e65-4014-9230-eb9258dcc608")
-	)
-	(wire
-		(pts
-			(xy 173.99 255.27)
-			(xy 171.45 255.27)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d27a70af-4bca-40c8-94f0-d5a6fec2af10")
-	)
-	(label "I2C_SCL"
-		(at 171.45 255.27 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "37141e55-ddfc-4236-b4b8-fc458da16cfc")
-	)
-	(wire
-		(pts
-			(xy 173.99 257.81)
-			(xy 171.45 257.81)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "033f0b72-8332-407d-969c-992427ae7fd2")
-	)
-	(label "+3V3"
-		(at 171.45 257.81 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "5182bfb8-2940-42ab-bddc-555ec14c59c8")
-	)
-	(wire
-		(pts
-			(xy 173.99 260.35)
-			(xy 171.45 260.35)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "47ce4810-dae4-4597-949e-ef4dd805b544")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 171.45 260.35 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "40d204f0-bc38-48a7-a3da-fa4c52f63bf5")
-		(property "Reference" "#PWR031"
-			(at 171.45 266.7 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 171.45 264.16 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Footprint" ""
-			(at 171.45 260.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 171.45 260.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "92d1e065-265d-4766-8c08-ad4c37a4df0c")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR031")
-					(unit 1)
-				)
-			)
-		)
-	)
 	(wire
 		(pts
 			(xy 215.9 132.08) (xy 198.12 132.08)
@@ -9239,7 +8518,7 @@
 			)
 		)
 	)
-	(label "+3V3"
+	(label "+5V"
 		(at 111.76 187.96 180)
 		(effects
 			(font
@@ -9489,26 +8768,6 @@
 		)
 		(uuid "6b03126a-6ddc-4bd2-a18c-a2c88d516ad4")
 	)
-	(label "I2C1_SDA"
-		(at 353.06 130.81 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "779e3f8e-69c7-4450-841f-1ebb66af7493")
-	)
-	(label "I2C1_SCL"
-		(at 353.06 133.35 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "a6c96abf-f6d6-434a-8da5-83474d89e5f9")
-	)
 	(wire
 		(pts
 			(xy 304.8 109.22) (xy 307.34 109.22)
@@ -9549,198 +8808,53 @@
 		)
 		(uuid "b6f67789-8d60-4092-90ca-0b0ca3b80a1c")
 	)
-	(symbol
-		(lib_id "wallstreet:I2C_Junction")
-		(at 220.98 256.54 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "fa2a2045-7b6b-46ae-9b44-f552e29447dd")
-		(property "Reference" "J4"
-			(at 214.63 248.92 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Value" "I2C junction, bus 1 (IR)"
-			(at 214.63 264.16 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 220.98 256.54 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 220.98 256.54 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "279d98cb-1f83-405a-9e8a-a68c9fc6473c")
-		)
-		(pin "2"
-			(uuid "f43066a7-9a2b-4be2-a282-92e7216c9fea")
-		)
-		(pin "3"
-			(uuid "d0d61118-d58f-481c-9990-cb1174e63db9")
-		)
-		(pin "4"
-			(uuid "5ab71a6b-9843-467f-8ec5-b72b7b4c0e97")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "J4")
-					(unit 1)
-				)
-			)
-		)
-	)
 	(wire
 		(pts
-			(xy 212.09 252.73) (xy 209.55 252.73)
+			(xy 304.8 111.76) (xy 307.34 111.76)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "9ccac5dc-7fc7-4632-a287-5989f4d1c7c6")
+		(uuid "e50975fd-8b21-4e2a-a8ee-0ffc2b9d3652")
+	)
+	(wire
+		(pts
+			(xy 304.8 114.3) (xy 307.34 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a97a1405-a366-4284-b53b-f518f3f8e484")
 	)
 	(label "I2C1_SDA"
-		(at 209.55 252.73 180)
+		(at 345.44 92.71 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify right bottom)
 		)
-		(uuid "4446b443-10e4-499b-b411-b6b3d5d09b8c")
-	)
-	(wire
-		(pts
-			(xy 212.09 255.27) (xy 209.55 255.27)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6109dc17-50cf-4dc6-90c7-654a459348fe")
+		(uuid "9fae5337-abc3-4e61-a2eb-952d1423b1a2")
 	)
 	(label "I2C1_SCL"
-		(at 209.55 255.27 180)
+		(at 350.52 95.25 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify right bottom)
 		)
-		(uuid "7d5b94cb-1134-4e80-9f32-45dcb503bb12")
+		(uuid "7cdbc8a8-c268-40e7-b1e4-c36b0202067e")
 	)
-	(wire
-		(pts
-			(xy 212.09 257.81) (xy 209.55 257.81)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "06aa3fb3-798b-4689-a899-3fe35b440655")
+	(no_connect
+		(at 304.8 116.84)
+		(uuid "4ddc5637-fce6-41cd-80ac-5a571c43761e")
 	)
-	(label "+3V3"
-		(at 209.55 257.81 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "be6e5f05-a042-4a7b-a8f2-3744bf05ad43")
-	)
-	(wire
-		(pts
-			(xy 212.09 260.35) (xy 209.55 260.35)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "2c1b5885-04db-4f3d-9ab2-03081b0efd91")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 209.55 260.35 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "d0582f1e-18a3-496c-a936-d3ec1156e1eb")
-		(property "Reference" "#PWR034"
-			(at 209.55 266.7 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 209.55 264.16 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Footprint" ""
-			(at 209.55 260.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 209.55 260.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "61022724-1be4-41c6-bbf1-1c9466ee828d")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR034")
-					(unit 1)
-				)
-			)
-		)
+	(no_connect
+		(at 304.8 119.38)
+		(uuid "20e9e975-75ef-4d50-9208-866dd51b9028")
 	)
 	(sheet_instances
 		(path "/"

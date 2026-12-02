@@ -35,11 +35,16 @@ Safety:
       0.5 s without commands.
     - Anyone on the same Wi-Fi network can connect to this port. Use it on a
       network you trust.
+
+Pi commands (handled here, not sent to the Teensy):
+    !shutdown   stop the props, then power the Pi off safely
+                (rig_control.py "Shut down Pi" button)
 """
 
 import argparse
 import os
 import socket
+import subprocess
 import threading
 
 import serial
@@ -88,16 +93,39 @@ class Bridge:
         print(f"laptop gone ({why}), sent STOP", flush=True)
 
     def client_to_uart(self, c, addr):
-        """Laptop -> Teensy."""
+        """Laptop -> Teensy, line by line. Lines starting with "!" are for the Pi itself."""
+        buf = b""
         try:
             while True:
                 data = c.recv(1024)
                 if not data:
                     break
-                self.uart.write(data)
+                buf += data
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    if line.strip().startswith(b"!"):
+                        self.pi_command(c, line.strip().decode(errors="replace"))
+                    else:
+                        self.uart.write(line + b"\n")
         except OSError:
             pass
         self.drop(c, "disconnected")
+
+    def pi_command(self, c, cmd):
+        """Commands for the Pi, not the Teensy: !shutdown (safe power-off)."""
+        if cmd == "!shutdown":
+            self.uart.write(b"x\n")    # props off first
+            try:
+                c.sendall(b"# pi: shutting down now. Unplug power when the green light stays off.\n")
+            except OSError:
+                pass
+            print("shutdown requested by the laptop", flush=True)
+            subprocess.Popen(["sudo", "-n", "/usr/sbin/shutdown", "now"])
+        else:
+            try:
+                c.sendall(f"# pi: unknown command {cmd} (try !shutdown)\n".encode())
+            except OSError:
+                pass
 
     def serve(self):
         threading.Thread(target=self.uart_to_client, daemon=True).start()

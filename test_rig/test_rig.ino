@@ -23,10 +23,9 @@
  *     ch 2 gimbal 1 axis 2   ch 3 gimbal 2 axis 2    (2nd axis)
  *     ch 4 steer 1           ch 5 steer 2            (front wheels)
  *   Servo power: buck +5V into the V+ pin of the PCA9685's 6-pin header.
- *   Two I2C buses:
- *     bus 0 (Wire,  SDA 18 / SCL 19, 400 kHz): PCA9685 servo driver + IMU
- *     bus 1 (Wire1, SDA1 17 / SCL1 16, 100 kHz): IR1 + IR2 (long wires to the front)
- *       IR XSHUT: IR1 -> Teensy 20, IR2 -> Teensy 21
+ *   Two I2C buses, one device each:
+ *     bus 0 (Wire,  SDA 18 / SCL 19, 400 kHz): PCA9685 servo driver
+ *     bus 1 (Wire1, SDA1 17 / SCL1 16, 400 kHz): ICM45686 IMU
  *   Pi link: Teensy 8 (TX2) -> Pi pin 10 (RXD), Teensy 7 (RX2) <- Pi pin 8 (TXD)
  *   Connect all the grounds together.
  *   Don't connect the ESC red wires to anything.
@@ -136,9 +135,6 @@ const int ESC_PINS[2]    = {2, 3};
 const int GIMBAL_CH[2] = {0, 1};
 const int AXIS2_CH[2]  = {2, 3};
 const int STEER_CH[2]  = {4, 5};
-
-// IR distance sensors (VL53L1X) on I2C bus 1 (Wire1: SDA1 17, SCL1 16)
-const int IR_XSHUT_PINS[2] = {20, 21};
 
 // PCA9685 servo driver
 const uint8_t PCA_ADDR = 0x40;          // A0-A5 pads open
@@ -380,7 +376,7 @@ void setupServos() {
 // Car frame: x forward, y left, z up. Orientation = quaternion q (car -> world),
 // gyro integration corrected toward gravity (Mahony filter).
 
-ICM456xx imuAt68(Wire, 0), imuAt69(Wire, 1);   // SA0 low / high
+ICM456xx imuAt68(Wire1, 0), imuAt69(Wire1, 1); // on I2C bus 1; SA0 low / high
 ICM456xx *imu = nullptr;
 enum ImuMode { IMU_OFF, IMU_CAL_BOOT, IMU_CAL_ZERO, IMU_RUN };
 ImuMode imuMode = IMU_OFF;
@@ -449,8 +445,8 @@ void startImuCal(int mode) {   // int, not ImuMode: Arduino puts prototypes abov
 bool imuStart() {
   imu = nullptr;
   for (uint8_t addr = 0x68; addr <= 0x69; addr++) {
-    Wire.beginTransmission(addr);
-    if (Wire.endTransmission() != 0) continue;
+    Wire1.beginTransmission(addr);
+    if (Wire1.endTransmission() != 0) continue;
     ICM456xx *dev = (addr == 0x68) ? &imuAt68 : &imuAt69;
     if (dev->begin() != 0) continue;
     dev->startAccel(IMU_ODR_HZ, IMU_ACCEL_FSR_G);
@@ -460,7 +456,7 @@ bool imuStart() {
     break;
   }
   if (!imu) { imuMode = IMU_OFF; return false; }
-  Wire.setClock(400000);
+  Wire1.setClock(400000);              // begin() may have changed it
   imuLastUs = micros();
   startImuCal(IMU_CAL_BOOT);
   return true;
@@ -645,7 +641,6 @@ void scanBus(TwoWire &bus, const __FlashStringHelper *name) {
     out.print(F("#   0x")); out.print(a, HEX);
     if (a == 0x40) out.print(F("  PCA9685 servo driver"));
     else if (a == 0x70) out.print(F("  PCA9685 all-call"));
-    else if (a == 0x29) out.print(F("  VL53L1X IR sensor (default address)"));
     else if (a == 0x68 || a == 0x69) {
       int id = readReg(bus, a, 0x72);
       out.print(id == 0xE9 ? F("  ICM-45686 IMU") : F("  IMU? not an ICM-45686, WHO_AM_I(0x72)=0x"));
@@ -657,8 +652,8 @@ void scanBus(TwoWire &bus, const __FlashStringHelper *name) {
 }
 
 void scanI2C() {
-  scanBus(Wire,  F("# I2C bus 0 (SDA 18, SCL 19): servo driver + IMU"));
-  scanBus(Wire1, F("# I2C bus 1 (SDA1 17, SCL1 16): IR sensors"));
+  scanBus(Wire,  F("# I2C bus 0 (SDA 18, SCL 19): servo driver, expect 0x40"));
+  scanBus(Wire1, F("# I2C bus 1 (SDA1 17, SCL1 16): IMU, expect 0x68 or 0x69"));
 }
 
 // commands
@@ -798,16 +793,10 @@ void setup() {
   writeEscs();
 
   loadZeros();
-  Wire.begin();                        // bus 0: servo driver + IMU (short wires)
+  Wire.begin();                        // bus 0: servo driver
   Wire.setClock(400000);
-  Wire1.begin();                       // bus 1: IR sensors (long wires, so slower)
-  Wire1.setClock(100000);
-  // IR sensors on (both answer at 0x29 so "b" can see them). When the IR code is
-  // added, it holds one low with XSHUT, gives the other a new address, then frees it.
-  pinMode(IR_XSHUT_PINS[0], OUTPUT);
-  pinMode(IR_XSHUT_PINS[1], OUTPUT);
-  digitalWrite(IR_XSHUT_PINS[0], HIGH);
-  digitalWrite(IR_XSHUT_PINS[1], HIGH);
+  Wire1.begin();                       // bus 1: IMU
+  Wire1.setClock(400000);
   setupServos();
   pcaRetryMs = millis();
 

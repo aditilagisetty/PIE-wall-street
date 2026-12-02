@@ -9,10 +9,12 @@ Needs test_rig.ino on the Teensy 4.0.
 Connect two ways (pick in the Port list):
     USB             the Teensy's USB port (COMx).
     Wi-Fi: Pi ...   through the Raspberry Pi on the car (pi_bridge/pi_bridge.py
-                    must be running on it). The Pi joins OLIN-DEVICES and is
-                    "wallstreet.local" (PI_HOST below). If that Wi-Fi isn't
-                    there, after 2 min the Pi makes its own network
-                    "WallStreetCar": join it and set PI_HOST = "10.42.0.1".
+                    must be running on it). The Pi joins OLIN-DEVICES; Olin
+                    blocks ".local" names there, so PI_HOST below is its IP
+                    (the Pi writes its current IP to wallstreet/LAST_IP.txt
+                    on the SD card). If that Wi-Fi isn't there, after 2 min
+                    the Pi makes its own network "WallStreetCar": join it
+                    and set PI_HOST = "10.42.0.1".
 
 Install once:
     pip install pyserial matplotlib numpy
@@ -113,9 +115,9 @@ from matplotlib.figure import Figure
 # Settings 
 
 BAUD = 115200
-PI_HOST = "wallstreet.local"       # Pi on OLIN-DEVICES (hotspot fallback: "10.42.0.1")
+PI_HOST = "192.168.34.135"         # Pi's IP on OLIN-DEVICES (hotspot fallback: "10.42.0.1")
 PI_PORT = 8765                     # same as TCP_PORT in pi_bridge.py
-WIFI_CHOICE = f"Wi-Fi: Pi at {PI_HOST}:{PI_PORT}"
+WIFI_CHOICE = "Wi-Fi: Pi (address in the Pi IP box)"
 SEND_EVERY_MS = 20                 # how often to send commands
 MAX_THROTTLE_PCT = 40              # max throttle (raise later)
 GIMBAL_LIMIT_DEG = 150             # max tilt (servo does 300 deg total = +-150)
@@ -333,6 +335,9 @@ class App:
         self.port_box = ttk.Combobox(top, textvariable=self.port_var, width=28, state="readonly")
         self.port_box.pack(side="left", padx=4)
         ttk.Button(top, text="Refresh", command=self.refresh_ports).pack(side="left")
+        ttk.Label(top, text="Pi IP").pack(side="left", padx=(8, 0))
+        self.pi_host_var = tk.StringVar(value=PI_HOST)   # used when the Wi-Fi port is picked
+        ttk.Entry(top, textvariable=self.pi_host_var, width=15).pack(side="left", padx=4)
         self.connect_btn = ttk.Button(top, text="Connect", command=self.toggle_connect)
         self.connect_btn.pack(side="left", padx=4)
 
@@ -437,6 +442,8 @@ class App:
 
         ttk.Separator(controls).pack(fill="x", pady=8)
         ttk.Button(controls, text="Zero IMU (pitch / roll / yaw)", command=self.zero_imu).pack(anchor="w", pady=(0, 6))
+        ttk.Button(controls, text="I2C check (servo driver + IMU)", command=self.check_i2c).pack(anchor="w", pady=(0, 6))
+        ttk.Button(controls, text="Shut down Pi", command=self.shutdown_pi).pack(anchor="w", pady=(0, 6))
         self.status_lbl = ttk.Label(controls, text="", justify="left", font=("Consolas", 10))
         self.status_lbl.pack(anchor="w")
 
@@ -678,13 +685,17 @@ class App:
             messagebox.showwarning("Rig Control", "Pick a port first.")
             return
         if self.port_var.get() == WIFI_CHOICE:
-            port = f"{PI_HOST}:{PI_PORT}"
+            host = self.pi_host_var.get().strip() or PI_HOST
+            port = f"{host}:{PI_PORT}"
+            self.log(f"connecting to the Pi at {port}...")
+            self.root.update_idletasks()
             try:
-                self.link = NetLink(PI_HOST, PI_PORT)
+                self.link = NetLink(host, PI_PORT)
             except OSError as e:
                 messagebox.showerror("Rig Control", f"Couldn't reach the Pi at {port}.\n\n{e}\n\n"
-                                     "Is the Pi on the same Wi-Fi, and is pi_bridge.py running?\n"
-                                     "Check PI_HOST at the top of rig_control.py.")
+                                     "Is the Pi powered and on the same Wi-Fi as this laptop?\n"
+                                     "Check the Pi IP box (OLIN-DEVICES: see wallstreet/LAST_IP.txt\n"
+                                     "on the Pi's SD card; on its WallStreetCar hotspot: 10.42.0.1).")
                 return
         else:
             port = self.port_var.get().split(" - ")[0]
@@ -737,6 +748,28 @@ class App:
             return
         self.link.send("i")
         self.root.focus_set()
+
+    def check_i2c(self):
+        """Ask the Teensy what it finds on bus 0 (servo driver, 0x40) and bus 1 (IMU, 0x68/0x69); answer shows in the log."""
+        if not self.link:
+            self.log("connect first")
+            return
+        self.link.send("b")
+        self.root.focus_set()
+
+    def shutdown_pi(self):
+        """Stop the props, then tell pi_bridge.py to power the Pi off safely (only over Wi-Fi)."""
+        if not isinstance(self.link, NetLink):
+            messagebox.showinfo("Rig Control", "Connect to the Pi over Wi-Fi first (pick the Wi-Fi option and Connect).")
+            return
+        if not messagebox.askyesno("Rig Control", "Shut down the Pi?\n\nThe props stop and Wi-Fi control ends. "
+                                   "To use it again you have to unplug and replug the Pi's power."):
+            return
+        self.stop()
+        self.link.send("!shutdown")
+        self.log("Pi is shutting down. Wait until its green light stays off (about 20 s), then unplug power.")
+        link = self.link
+        self.root.after(1500, lambda: self.link is link and self.disconnect())
 
     def set_zero(self, i, nudge=0.0):
         """Send zero i (gimbal 1, gimbal 2, steer 1, steer 2) to the Teensy (it saves it)."""
