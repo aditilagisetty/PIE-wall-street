@@ -3714,6 +3714,54 @@
 	)
 	(wire
 		(pts
+			(xy 279.4 114.3) (xy 271.78 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "324664d0-4856-4172-89a2-53f4e142d977")
+	)
+	(label "SERVO1_SIG"
+		(at 271.78 114.3 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "b7396eed-fea6-4dea-b731-039dbfdcaf2a")
+	)
+	(wire
+		(pts
+			(xy 279.4 116.84) (xy 271.78 116.84)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "16fa539f-fdae-426f-aa91-6586c4bbf54c")
+	)
+	(label "SERVO2_SIG"
+		(at 271.78 116.84 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "bd6a027a-8323-4295-ab77-244bdc969f89")
+	)
+	(no_connect
+		(at 304.8 111.76)
+		(uuid "036bfec8-f73a-4202-9a0f-f45e44c14f63")
+	)
+	(no_connect
+		(at 304.8 114.3)
+		(uuid "e42fc571-4b17-4845-bb8d-09db92c7ae3e")
+	)
+	(wire
+		(pts
 			(xy 25.4 81.28)
 			(xy 25.4 83.82)
 		)
@@ -4766,7 +4814,7 @@
 		)
 		(uuid "ec4d8df0-6a52-473c-aa0a-dfb26624b8d0")
 	)
-	(text "U3: AOICRIE LM2596 buck. The only 5 V supply: Teensy, Pi and all servos. It has its own caps on the board."
+	(text "U3: AOICRIE LM2596 buck. The only 5 V supply: Teensy, Pi and both servos. It has its own caps on the board."
 		(exclude_from_sim no)
 		(at 96.52 121.92 0)
 		(effects
@@ -5518,665 +5566,6 @@
 		(uuid "29fc03a4-e2d3-455b-ab79-93ca2e72eb90")
 	)
 	(symbol
-		(lib_id "Motor:Motor_Servo")
-		(at 190.5 165.1 0)
-		(mirror y)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "9abc4c44-0f09-4b54-8560-201d582b33ba")
-		(property "Reference" "SV3"
-			(at 180.34 160.02 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "Gimbal 1 axis 2"
-			(at 198.12 171.45 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 190.5 169.926 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "https://www.gobilda.com/2000-series-dual-mode-servo-25-2/"
-			(at 190.5 169.926 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "9de51c09-9c80-4d48-8d09-37918af2f529")
-		)
-		(pin "2"
-			(uuid "67a17b52-0560-4d0b-b86e-c041dbb4d3ed")
-		)
-		(pin "3"
-			(uuid "fbc6a227-5f24-40de-a917-29d25f8b6ccc")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "SV3")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 198.12 165.1)
-			(xy 200.66 165.1)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9ddb6f4f-d349-4a80-891f-b1c2049bdcd4")
-	)
-	(label "+5V"
-		(at 200.66 165.1 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "55fff94b-f79f-4fce-8220-258a336e6164")
-	)
-	(wire
-		(pts
-			(xy 198.12 167.64)
-			(xy 200.66 167.64)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a73e3a8d-914b-48cc-b885-f4a361b5a8b6")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 200.66 167.64 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "44f2ac64-cd1a-43c7-9bf8-34abd33a918d")
-		(property "Reference" "#PWR012"
-			(at 200.66 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 200.66 171.45 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 200.66 167.64 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 200.66 167.64 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "32611d1f-5dd4-4ba3-bd77-0bc6e08fffd5")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR012")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(label "SERVO3_SIG"
-		(at 215.9 162.56 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "9916d625-bc99-46f7-9cba-6928941fb998")
-	)
-	(symbol
-		(lib_id "Motor:Motor_Servo")
-		(at 190.5 180.34 0)
-		(mirror y)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "a98540e3-8edc-4ffd-a5c4-0cb2d0ae51ce")
-		(property "Reference" "SV4"
-			(at 180.34 175.26 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "Gimbal 2 axis 2"
-			(at 198.12 186.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 190.5 185.166 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "https://www.gobilda.com/2000-series-dual-mode-servo-25-2/"
-			(at 190.5 185.166 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "16941c3f-e8cc-4d1d-b064-7cd565d4ffad")
-		)
-		(pin "2"
-			(uuid "8db514b6-902b-4767-9ef1-835bec2fcb93")
-		)
-		(pin "3"
-			(uuid "fe537ccf-f502-4d4c-ae01-3b281ad549fd")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "SV4")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 198.12 180.34)
-			(xy 200.66 180.34)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0411531a-377c-438d-970b-dd9babd0b758")
-	)
-	(label "+5V"
-		(at 200.66 180.34 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "2bb4bd64-f2fc-4218-bf19-c5a69d767b93")
-	)
-	(wire
-		(pts
-			(xy 198.12 182.88)
-			(xy 200.66 182.88)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9b5f40b0-abcd-4287-95ec-b99ff658a07d")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 200.66 182.88 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "c303b9f3-8f4d-4d3a-88aa-f7d064863fb5")
-		(property "Reference" "#PWR013"
-			(at 200.66 189.23 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 200.66 186.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 200.66 182.88 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 200.66 182.88 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "f479a296-c9f8-4fe3-ab5c-f488a036fda9")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR013")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(label "SERVO4_SIG"
-		(at 215.9 177.8 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "0d107b61-78e2-4d96-8dae-2c39d4699973")
-	)
-	(symbol
-		(lib_id "Motor:Motor_Servo")
-		(at 190.5 195.58 0)
-		(mirror y)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "fa76f8f1-5c97-405c-979e-4992e9ca4e13")
-		(property "Reference" "ST1"
-			(at 180.34 190.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "Steer 1, front wheel"
-			(at 198.12 201.93 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 190.5 200.406 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "https://www.gobilda.com/2000-series-dual-mode-servo-25-2/"
-			(at 190.5 200.406 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "adc8a658-0d9f-46e5-8e22-beb75777eeb2")
-		)
-		(pin "2"
-			(uuid "7b737810-1470-42ef-b48f-9c5e599f0186")
-		)
-		(pin "3"
-			(uuid "831b1be7-c600-4d0d-a5c2-95e24bf22ba3")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "ST1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 198.12 195.58)
-			(xy 200.66 195.58)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "cd11c847-5c61-4697-bf25-afac15791601")
-	)
-	(label "+5V"
-		(at 200.66 195.58 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "fa1da642-5d79-4d64-9dd6-0bffc650929c")
-	)
-	(wire
-		(pts
-			(xy 198.12 198.12)
-			(xy 200.66 198.12)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "2989b23c-b89f-4dcf-8c16-9ae2d334da3a")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 200.66 198.12 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "af57d970-0db0-4361-9dc6-5b0cd958ad6b")
-		(property "Reference" "#PWR014"
-			(at 200.66 204.47 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 200.66 201.93 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 200.66 198.12 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 200.66 198.12 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "fce6fa46-06ea-411d-a716-e22f328d65d0")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR014")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(label "STEER1_SIG"
-		(at 215.9 193.04 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "13e85e7e-9d96-4a7c-9129-308e33315cdc")
-	)
-	(symbol
-		(lib_id "Motor:Motor_Servo")
-		(at 190.5 210.82 0)
-		(mirror y)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "303290f6-f54b-4f02-b43b-b4145aea2447")
-		(property "Reference" "ST2"
-			(at 180.34 205.74 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "Steer 2, front wheel"
-			(at 198.12 217.17 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 190.5 215.646 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "https://www.gobilda.com/2000-series-dual-mode-servo-25-2/"
-			(at 190.5 215.646 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "1a549b83-8b00-40ca-8407-a6ab6a31ec6b")
-		)
-		(pin "2"
-			(uuid "f80848fb-acc5-4083-a9ba-1c12b69f7bc2")
-		)
-		(pin "3"
-			(uuid "a2844718-abc5-4246-ab83-9c2e3d39131f")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "ST2")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 198.12 210.82)
-			(xy 200.66 210.82)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a32e7bb0-c982-4994-9ebf-b9e01251a028")
-	)
-	(label "+5V"
-		(at 200.66 210.82 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "e2231fff-f19a-4453-a56c-372557a885d6")
-	)
-	(wire
-		(pts
-			(xy 198.12 213.36)
-			(xy 200.66 213.36)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c09d02a9-da73-48ca-986d-2b4213a0ab1c")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 200.66 213.36 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "8084c4c9-a691-4a15-a08e-69d75ad638c9")
-		(property "Reference" "#PWR015"
-			(at 200.66 219.71 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 200.66 217.17 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 200.66 213.36 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 200.66 213.36 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "9ce98297-0a55-482b-9c93-3107df04b40d")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR015")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(label "STEER2_SIG"
-		(at 215.9 208.28 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "067fe379-a0f1-4dfd-9bda-1cc7d10a47c0")
-	)
-	(text "Steering: one angle for both wheels. ST2 is a mirror image,\nso the firmware flips it (STEER_DIR). 0 deg = straight."
-		(exclude_from_sim no)
-		(at 152.4 226.06 0)
-		(effects
-			(font
-				(size 1 1)
-			)
-			(justify left top)
-		)
-		(uuid "c77adfa2-a080-41ea-bb6b-bf37a3f205f7")
-	)
-	(symbol
 		(lib_id "wallstreet:Pi_Zero_2W")
 		(at 381 66.04 0)
 		(unit 1)
@@ -6336,26 +5725,6 @@
 				)
 			)
 		)
-	)
-	(label "I2C_SDA"
-		(at 307.34 111.76 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "0e742034-eb3c-4aac-8831-aa2b31bd692e")
-	)
-	(label "I2C_SCL"
-		(at 307.34 114.3 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "55c4187b-1d7d-477a-8821-696a80f0cd14")
 	)
 	(symbol
 		(lib_id "wallstreet:ICM45686_Module")
@@ -6967,7 +6336,7 @@
 		)
 		(uuid "9b7063aa-710b-48b0-90f5-a249246242c1")
 	)
-	(text "IMU1 is alone on I2C bus 1 (Teensy 17 SDA1 / 16 SCL1, 400 kHz).\nU4 servo driver is alone on bus 0 (Teensy 18 SDA / 19 SCL). Both wired straight to the Teensy.\nNo IR sensors: Teensy 20 and 21 are free."
+	(text "IMU1 is alone on I2C bus 1 (Teensy 17 SDA1 / 16 SCL1, 400 kHz).\nBus 0 (Teensy 18 / 19) is unused: no servo driver. SV1 / SV2 signals go straight to Teensy 4 / 5.\nNo IR sensors: Teensy 20 and 21 are free."
 		(exclude_from_sim no)
 		(at 330.2 124.46 0)
 		(effects
@@ -6977,17 +6346,6 @@
 			(justify left top)
 		)
 		(uuid "c26f867b-24cd-4591-9e16-0d091bd8b1df")
-	)
-	(text "SV3, SV4: 2nd gimbal axis (rig_control.py: W / S keys, 2nd axis slider)."
-		(exclude_from_sim no)
-		(at 152.4 233.68 0)
-		(effects
-			(font
-				(size 1 1)
-			)
-			(justify left top)
-		)
-		(uuid "6140813c-b609-411a-8865-5d294daad0b5")
 	)
 	(text "NOTES"
 		(exclude_from_sim no)
@@ -7001,7 +6359,7 @@
 		)
 		(uuid "44b71f89-ee14-42b7-bd89-b492c7ffc09d")
 	)
-	(text "1. Kill switch S1 must be DC rated for 48 V (pack is 25.2 V full) and 30 A or more.\n2. U3 is an AOICRIE LM2596 adjustable buck module (IN- and OUT- are the same GND).\n   Set its pot with a meter to 5.1 V BEFORE connecting anything.\n3. U3 powers the Teensy, Pi and all 6 servos. Servos never get power through the Teensy;\n   the Teensy tells U4 what to do over I2C and U4 makes the pulses (common GND). Run two separate + wires from U3 OUT+:\n   one to Teensy VIN / Pi, one to the V+ pin on servo driver U4's 6-pin header.\n   Limit is ~3 A total. If the Pi / Teensy reset or U3 gets hot when servos strain,\n   add a 2nd LM2596 just for the servos.\n4. Teensy 4.0 pins are 3.3 V only. Never connect a 5 V signal to a Teensy pin.\n5. U4 logic (VCC) and the IMU run from the Teensy 3.3V pin, so both I2C buses stay at 3.3 V.\n6. If the Teensy USB is plugged in while VIN is powered, cut the VIN-VUSB pad.\n7. ESC red BEC wires (BEC_5V) stay unconnected and taped off.\n8. All grounds are common (every GND symbol is the same net).\n9. Optional: 60 A fuse in the + wire right after the battery.\n10. No extra capacitors: the U3 buck module already has its own input and output caps on the board.\n    If servos twitch or the Pi resets when they move, add a 1000 uF 10 V cap in U4's green screw terminal.\n11. VBAT and GND split with plain wire splices (solder + heat shrink), no splitter connector.\n    S1 OUT -> ESC1, ESC2 and U3 IN+; battery - -> ESC1, ESC2 and U3 IN- the same way.\n    The battery and ESC legs carry the motors' current: 10-12 AWG. The U3 leg can be 18-20 AWG.\n12. U4: PCA9685 16-ch servo driver, I2C address 0x40 (A0-A5 pads left open).\n    Servos plug into its 3-pin rows (PWM yellow, V+ red, GND black): ch 0 SV1, 1 SV2, 2 SV3, 3 SV4, 4 ST1, 5 ST2.\n    +5V from U3 into the V+ pin of its 6-pin header (same rail as the screw terminal). VCC = Teensy 3.3V (NOT 5 V: U4's pull-ups go to VCC).\n    Header pin is ~1 A: if servos twitch or the pin gets warm, move the +5V/GND pair to the screw terminal.\n    OE left open = outputs on.\n    Its 10k SDA/SCL pull-ups serve bus 0. Teensy pins 4-6, 9, 14, 15, 20, 21 are free.\n13. No perfboard: every wire goes straight to the Teensy pin. Two I2C buses, one device each:\n    bus 0 = Teensy 18 SDA / 19 SCL: U4. bus 1 = Teensy 17 SDA1 / 16 SCL1: IMU1. Both 400 kHz.\n    U4's board has bus 0 pull-ups. If the IMU isn't found, add 4.7k from SDA1 and SCL1 to 3V3."
+	(text "1. Kill switch S1 must be DC rated for 48 V (pack is 25.2 V full) and 30 A or more.\n2. U3 is an AOICRIE LM2596 adjustable buck module (IN- and OUT- are the same GND).\n   Set its pot with a meter to 5.1 V BEFORE connecting anything.\n3. U3 powers the Teensy, Pi and both servos. Servos never get power through the Teensy:\n   only their signal wire goes to it (common GND). Run two separate + wires from U3 OUT+:\n   one to Teensy VIN / Pi, one spliced to the SV1 and SV2 red wires.\n   Limit is ~3 A total. If the Pi / Teensy reset or U3 gets hot when servos strain,\n   add a 2nd LM2596 just for the servos.\n4. Teensy 4.0 pins are 3.3 V only. Never connect a 5 V signal to a Teensy pin.\n5. The IMU runs from the Teensy 3.3V pin, so its I2C bus stays at 3.3 V.\n6. If the Teensy USB is plugged in while VIN is powered, cut the VIN-VUSB pad.\n7. ESC red BEC wires (BEC_5V) stay unconnected and taped off.\n8. All grounds are common (every GND symbol is the same net).\n9. Optional: 60 A fuse in the + wire right after the battery.\n10. No extra capacitors: the U3 buck module already has its own input and output caps on the board.\n    If servos twitch or the Pi resets when they move, add a 1000 uF 10 V cap across the servo +5V / GND.\n11. VBAT and GND split with plain wire splices (solder + heat shrink), no splitter connector.\n    S1 OUT -> ESC1, ESC2 and U3 IN+; battery - -> ESC1, ESC2 and U3 IN- the same way.\n    The battery and ESC legs carry the motors' current: 10-12 AWG. The U3 leg can be 18-20 AWG.\n12. Servos: only SV1 / SV2 (outer gimbal axis), no servo driver. Signal (yellow / orange) straight to the Teensy:\n    SV1 = gimbal 1 -> Teensy 4, SV2 = gimbal 2 -> Teensy 5. Red to U3 +5V, brown / black to GND.\n    The Teensy's 3.3 V pulses drive standard servos fine. Teensy pins 6, 9-15, 18-23 are free.\n13. No perfboard: every wire goes straight to the Teensy pin. One I2C bus: Teensy 17 SDA1 / 16 SCL1 to IMU1,\n    400 kHz. If the IMU isn't found, add 4.7k from SDA1 and SCL1 to 3V3."
 		(exclude_from_sim no)
 		(at 20.32 220.98 0)
 		(effects
@@ -7024,7 +6382,7 @@
 		)
 		(uuid "9f66d4ca-1698-4598-96c4-f3f203dfda33")
 	)
-	(text "W1\nW2\nW3\nW4\nW5\nW6\nW7\nW8\nW9\nW10\nW11\nW12\nW13\nW14\nW15\nW16\nW17\nW18\nW19\nW20\nW21"
+	(text "W1\nW2\nW3\nW4\nW5\nW6\nW7\nW8\nW9\nW10\nW11\nW12\nW13\nW14\nW15\nW16"
 		(exclude_from_sim no)
 		(at 297.18 208.28 0)
 		(effects
@@ -7035,7 +6393,7 @@
 		)
 		(uuid "a104ad50-169f-4069-a124-773d4596b7b7")
 	)
-	(text "BATT_RAW\nVBAT\nGND\nM1_A/B/C\nM2_A/B/C\nESC1_SIG\nESC2_SIG\n+5V (Teensy, Pi)\n+5V (servos)\nSERVO1_SIG\nSERVO2_SIG\nUART_TX2\nUART_RX2\nI2C_SDA\nI2C_SCL\n+3V3\nSERVO3/4_SIG\nSTEER1_SIG\nSTEER2_SIG\nI2C1_SDA\nI2C1_SCL"
+	(text "BATT_RAW\nVBAT\nGND\nM1_A/B/C\nM2_A/B/C\nESC1_SIG\nESC2_SIG\n+5V (Teensy, Pi)\n+5V (servos)\nSERVO1_SIG\nSERVO2_SIG\nUART_TX2\nUART_RX2\n+3V3\nI2C1_SDA\nI2C1_SCL"
 		(exclude_from_sim no)
 		(at 305.18 208.28 0)
 		(effects
@@ -7046,7 +6404,7 @@
 		)
 		(uuid "f074b945-4aa9-4f15-a22a-ab93a0e1ea54")
 	)
-	(text "BT1 + to S1\nS1 to ESC1, ESC2, U3 (wire splice)\nBT1 - to everything\nESC1 to motor 1\nESC2 to motor 2\nESC1 signal to Teensy 2\nESC2 signal to Teensy 3\nU3 OUT+ to Teensy VIN, Pi pin 2\nU3 OUT+ to U4 header V+ (own wire)\nSV1 to U4 ch 0\nSV2 to U4 ch 1\nTeensy 8 (TX2) to Pi pin 10 (RXD)\nPi pin 8 (TXD) to Teensy 7 (RX2)\nTeensy 18 to U4 SDA\nTeensy 19 to U4 SCL\nTeensy 3.3V to IMU and U4 VCC\nSV3 to U4 ch 2, SV4 to U4 ch 3\nST1 to U4 ch 4\nST2 to U4 ch 5\nTeensy 17 (SDA1) to IMU SDA\nTeensy 16 (SCL1) to IMU SCL"
+	(text "BT1 + to S1\nS1 to ESC1, ESC2, U3 (wire splice)\nBT1 - to everything\nESC1 to motor 1\nESC2 to motor 2\nESC1 signal to Teensy 2\nESC2 signal to Teensy 3\nU3 OUT+ to Teensy VIN, Pi pin 2\nU3 OUT+ to SV1, SV2 red (own wire)\nTeensy 4 to SV1 signal\nTeensy 5 to SV2 signal\nTeensy 8 (TX2) to Pi pin 10 (RXD)\nPi pin 8 (TXD) to Teensy 7 (RX2)\nTeensy 3.3V to IMU VCC\nTeensy 17 (SDA1) to IMU SDA\nTeensy 16 (SCL1) to IMU SCL"
 		(exclude_from_sim no)
 		(at 327.18 208.28 0)
 		(effects
@@ -7082,10 +6440,6 @@
 		)
 		(uuid "80d062cb-758e-4de3-bff0-7b20d4bb4499")
 	)
-	(no_connect
-		(at 279.4 114.3)
-		(uuid "b60d2786-b4ab-4fca-8978-fd3d2089fc82")
-	)
 	(wire
 		(pts
 			(xy 215.9 147.32) (xy 198.12 147.32)
@@ -7097,381 +6451,12 @@
 		(uuid "75751753-9a10-469c-9a5d-8776c2b16c7c")
 	)
 	(no_connect
-		(at 279.4 116.84)
-		(uuid "75689479-02f7-42eb-9313-4023d601de1d")
-	)
-	(wire
-		(pts
-			(xy 215.9 162.56) (xy 198.12 162.56)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5a05c24c-c12d-41e3-9343-f8c94e6ef1ae")
-	)
-	(no_connect
 		(at 279.4 119.38)
 		(uuid "8f0c4986-3e9e-465b-ab01-7d580f5d326d")
-	)
-	(wire
-		(pts
-			(xy 215.9 177.8) (xy 198.12 177.8)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "254c2183-a547-4f95-8651-9f5b9d6595ae")
-	)
-	(wire
-		(pts
-			(xy 215.9 193.04) (xy 198.12 193.04)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3f2bf244-aa49-42fc-a4a2-a3263cbec097")
-	)
-	(wire
-		(pts
-			(xy 215.9 208.28) (xy 198.12 208.28)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e8710a98-932a-42f0-bbcb-bf49b230d822")
 	)
 	(no_connect
 		(at 279.4 127)
 		(uuid "0072048f-f1f7-4768-bbb7-d019f8b5c311")
-	)
-	(symbol
-		(lib_id "wallstreet:PCA9685_Servo_Driver")
-		(at 127 196.85 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "ac732264-99b0-4530-8a47-c22e18bba43a")
-		(property "Reference" "U4"
-			(at 114.3 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Value" "PCA9685 16-ch servo driver (I2C 0x40)"
-			(at 114.3 219.71 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(property "Footprint" ""
-			(at 127 196.85 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf"
-			(at 127 196.85 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" "PCA9685 16-channel 12-bit PWM / servo driver breakout (I2C, default address 0x40)"
-			(at 127 196.85 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "84ff2a7f-fde4-4019-9273-86b70c4c846c")
-		)
-		(pin "2"
-			(uuid "53408058-68c1-422d-a311-2b8d7d3f722a")
-		)
-		(pin "3"
-			(uuid "2ce25ef3-fac5-49b0-9fe3-7241e9abfb00")
-		)
-		(pin "4"
-			(uuid "0b1e7c36-d213-463a-ab90-a2e7a7956bda")
-		)
-		(pin "5"
-			(uuid "51c7a6be-4d41-49be-a515-979682071dd5")
-		)
-		(pin "6"
-			(uuid "66d5256f-d594-4edb-b219-e9d21e866079")
-		)
-		(pin "7"
-			(uuid "a73004f6-6ba1-41bd-8170-d00483bb2ba1")
-		)
-		(pin "8"
-			(uuid "87161706-e554-4f5f-89cf-7c432a9f3b7e")
-		)
-		(pin "9"
-			(uuid "716e7143-445c-4f8a-b4ca-2c82cd60cd2f")
-		)
-		(pin "10"
-			(uuid "ae1e3ce5-0db7-456f-8aac-ff87c8086093")
-		)
-		(pin "11"
-			(uuid "7a40d026-440c-4cd2-b334-1a62ecbccd2c")
-		)
-		(pin "12"
-			(uuid "a0a58587-5fe1-42aa-86b4-6b23ddde9d15")
-		)
-		(pin "13"
-			(uuid "8b80a62f-ac9c-47db-86db-0257d42abf64")
-		)
-		(pin "14"
-			(uuid "a0eecf7b-c8f8-461b-aa23-a72c8b33bf96")
-		)
-		(pin "15"
-			(uuid "40f418ab-7c7f-4496-b39c-3079de2ef33d")
-		)
-		(pin "16"
-			(uuid "59203211-7057-4919-970a-80e9f1f3635d")
-		)
-		(pin "17"
-			(uuid "3e605045-55f2-48bb-b1f5-8c3dad6fa001")
-		)
-		(pin "18"
-			(uuid "81999c88-1875-458a-a0a4-c2113991d31e")
-		)
-		(pin "19"
-			(uuid "11326655-c11a-41a4-8331-203052716d65")
-		)
-		(pin "20"
-			(uuid "ba30344f-840c-4b84-9af8-483a5c997140")
-		)
-		(pin "21"
-			(uuid "b278bbed-3a96-4909-8780-83f7e326fe83")
-		)
-		(pin "22"
-			(uuid "59d9d538-96b9-4ffe-8b34-e2c6f84487ea")
-		)
-		(pin "23"
-			(uuid "bd42db20-32e3-4642-9007-30b20ae2473f")
-		)
-		(pin "24"
-			(uuid "47890f62-5bcc-435d-9967-58f5b6e7671f")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "U4")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 101.6 198.12 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "6a73cbda-cd46-41e6-9274-3529279a5ee5")
-		(property "Reference" "#PWR033"
-			(at 101.6 204.47 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 101.6 201.93 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 101.6 198.12 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 101.6 198.12 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "26c2a266-177a-44c0-b44c-00e0899ce3b0")
-		)
-		(instances
-			(project "wallstreet_wiring"
-				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
-					(reference "#PWR033")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(label "+3V3"
-		(at 111.76 187.96 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "7adec7d8-ae1a-4ccf-ad92-44436c91a60e")
-	)
-	(label "I2C_SDA"
-		(at 111.76 190.5 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "c268acbd-04da-4084-8bf3-f4b543251290")
-	)
-	(label "I2C_SCL"
-		(at 111.76 193.04 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "eaf804a5-adca-4a7b-9a82-24c6af3548e6")
-	)
-	(no_connect
-		(at 111.76 195.58)
-		(uuid "ff152a91-d52b-44ec-96c2-9c2772df9fef")
-	)
-	(label "SERVO1_SIG"
-		(at 142.24 177.8 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "37daa2a0-3003-447e-874d-d1ae2831e9c1")
-	)
-	(label "SERVO2_SIG"
-		(at 142.24 180.34 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "c498b0d6-2cf7-4a03-a9ac-aa253cfcdb38")
-	)
-	(label "SERVO3_SIG"
-		(at 142.24 182.88 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "b2636d82-7dee-4736-b07a-6ec803c3938a")
-	)
-	(label "SERVO4_SIG"
-		(at 142.24 185.42 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "17ce2635-a55e-404e-b067-f0ee22d19fef")
-	)
-	(label "STEER1_SIG"
-		(at 142.24 187.96 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "4eab17e7-28ff-4428-92b5-b5e068d12d2b")
-	)
-	(label "STEER2_SIG"
-		(at 142.24 190.5 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "ee1e82eb-84a6-44d0-a221-f447bdf2b3f3")
-	)
-	(no_connect
-		(at 142.24 193.04)
-		(uuid "11aee08b-1e61-4375-becd-3cf320a2ea57")
-	)
-	(no_connect
-		(at 142.24 195.58)
-		(uuid "969d205a-1e50-4f1c-b95c-516ecb6b378e")
-	)
-	(no_connect
-		(at 142.24 198.12)
-		(uuid "cd8070d1-1164-4c75-97a2-0bf3d6448637")
-	)
-	(no_connect
-		(at 142.24 200.66)
-		(uuid "2ad3bdff-035a-4680-9465-527a54da1c4b")
-	)
-	(no_connect
-		(at 142.24 203.2)
-		(uuid "bf31dbc4-ce0c-48af-9df3-0045fbf340da")
-	)
-	(no_connect
-		(at 142.24 205.74)
-		(uuid "49e13de3-9b71-4874-8efb-6947c14b50a2")
-	)
-	(no_connect
-		(at 142.24 208.28)
-		(uuid "89384141-f901-43f1-ae25-214d056fe714")
-	)
-	(no_connect
-		(at 142.24 210.82)
-		(uuid "4b2188d5-8c4e-4b33-a433-bc09f77eb643")
-	)
-	(no_connect
-		(at 142.24 213.36)
-		(uuid "dbf0adef-9c2a-461a-b829-bfd615a4d23c")
-	)
-	(no_connect
-		(at 142.24 215.9)
-		(uuid "5f99a815-015e-46d6-9ec0-d2603bdd02c9")
 	)
 	(wire
 		(pts
@@ -7561,34 +6546,6 @@
 		)
 		(uuid "26860031-e1da-4a46-8cea-d80fd7e0e915")
 	)
-	(no_connect
-		(at 111.76 177.8)
-		(uuid "029bf16b-91ca-4cfa-8ca6-13dc1c4f3896")
-	)
-	(no_connect
-		(at 111.76 180.34)
-		(uuid "f84d75e2-0ed4-42f2-b3b3-6e8efd2cdeee")
-	)
-	(wire
-		(pts
-			(xy 111.76 198.12) (xy 101.6 198.12)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "55da0953-1149-4e43-97de-107dd20b598b")
-	)
-	(label "+5V"
-		(at 111.76 200.66 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "6b03126a-6ddc-4bd2-a18c-a2c88d516ad4")
-	)
 	(wire
 		(pts
 			(xy 304.8 109.22) (xy 307.34 109.22)
@@ -7628,26 +6585,6 @@
 			(justify left bottom)
 		)
 		(uuid "b6f67789-8d60-4092-90ca-0b0ca3b80a1c")
-	)
-	(wire
-		(pts
-			(xy 304.8 111.76) (xy 307.34 111.76)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e50975fd-8b21-4e2a-a8ee-0ffc2b9d3652")
-	)
-	(wire
-		(pts
-			(xy 304.8 114.3) (xy 307.34 114.3)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a97a1405-a366-4284-b53b-f518f3f8e484")
 	)
 	(label "I2C1_SDA"
 		(at 345.44 92.71 180)

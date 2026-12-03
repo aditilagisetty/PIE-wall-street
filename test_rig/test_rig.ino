@@ -1,8 +1,7 @@
 /*
- * Test Rig: props + gimbals (2 axes each) + steering
+ * Test Rig: props + gimbals (outer axis)
  *
- * Controls 2 props, 2 gimbals with 2 axes each, and 2 steering servos
- * (front wheels).
+ * Controls 2 props and the outer axis of 2 gimbals (one servo each).
  * Board: Teensy 4.0. Wiring: wiring/wallstreet_wiring.kicad_sch
  *
  * Two ways in (same commands on both, replies go to both):
@@ -15,38 +14,27 @@
  *
  * Motors: T-Motor V3115 900KV. Very strong! Clamp the rig down and start slow.
  *
- * Wiring (same as the schematic):
+ * Wiring:
  *   ESC 1 signal -> Teensy 2    ESC 2 signal -> Teensy 3   (props plug into the ESCs)
- *   All 6 servos plug into the PCA9685 servo driver (U4), which the Teensy
- *   talks to over I2C (Teensy 18 SDA, 19 SCL, 3.3V -> VCC, GND; address 0x40):
- *     ch 0 gimbal 1          ch 1 gimbal 2           (main tilt axis)
- *     ch 2 gimbal 1 axis 2   ch 3 gimbal 2 axis 2    (2nd axis)
- *     ch 4 steer 1           ch 5 steer 2            (front wheels)
- *   Servo power: buck +5V into the V+ pin of the PCA9685's 6-pin header.
- *   Two I2C buses, one device each:
- *     bus 0 (Wire,  SDA 18 / SCL 19, 400 kHz): PCA9685 servo driver
- *     bus 1 (Wire1, SDA1 17 / SCL1 16, 400 kHz): ICM45686 IMU
+ *   Gimbal 1 servo signal -> Teensy 4    Gimbal 2 servo signal -> Teensy 5
+ *     Servo red (+) -> buck +5V, servo brown/black -> GND. Never power servos
+ *     from the Teensy.
+ *   IMU on I2C bus 1 (Wire1, SDA1 17 / SCL1 16, 400 kHz): ICM45686
  *   Pi link: Teensy 8 (TX2) -> Pi pin 10 (RXD), Teensy 7 (RX2) <- Pi pin 8 (TXD)
  *   Connect all the grounds together.
  *   Don't connect the ESC red wires to anything.
  *
  * Commands:
- *   s 10 10 20 20 15 5 5
- *                   gimbal 1, gimbal 2, prop 1 %, prop 2 %, steering,
- *                   gimbal 1 axis 2, gimbal 2 axis 2
- *                   (the last 3 are optional; leave them off and they stay put)
+ *   s 10 10 20 20   gimbal 1, gimbal 2, prop 1 %, prop 2 %
+ *                   (extra numbers after these are ignored)
  *   a               arm the props (throttle must be 0)
  *   x               STOP
  *   z 1 3.5         make 3.5 deg (from servo middle) gimbal 1's new zero
  *   z 2 -2          make -2 deg gimbal 2's new zero
- *   z 3 4           make 4 deg steer 1's new zero (wheel straight)
- *   z 4 -1          make -1 deg steer 2's new zero
- *   z 5 2           make 2 deg gimbal 1 axis 2's new zero
- *   z 6 -3          make -3 deg gimbal 2 axis 2's new zero
- *   z               print all zeros
+ *   z               print both zeros
  *   Zeros are saved on the Teensy, so they stay after unplugging.
  *   All other angles are measured from these zeros.
- *   b               I2C check: list every device on both buses
+ *   b               I2C check: list every device on the IMU bus
  *   i               zero the IMU: hold the car still and level for 1 s.
  *                   Pitch, roll and yaw all become 0 here. The pitch/roll zero
  *                   is saved; yaw starts at 0 on every power-up.
@@ -61,13 +49,7 @@
  *   If pitch and roll come out swapped or backwards, fix IMU_AXIS / IMU_SIGN.
  *
  * Gimbal 2 is mounted on the other side of the car, so it turns the opposite
- * way (GIMBAL_DIR, AXIS2_DIR). Same angle in = both props tilt the same way.
- * If a 2nd axis moves the wrong way, flip its sign in AXIS2_DIR.
- *
- * Steering: 0 = straight, + = turn one way, - = turn the other.
- * The two steering servos are mirror images, so steer 2 is flipped
- * (STEER_DIR). Same angle in = both wheels point the same way.
- * If the car turns the wrong way, swap the signs in STEER_DIR.
+ * way (GIMBAL_DIR). Same angle in = both props tilt the same way.
  *
  * Safety:
  *   - Props start off.
@@ -76,13 +58,13 @@
  *   - Throttle and gimbals glide smoothly to new values. STOP is instant.
  *
  * Sends back 20 times a second:
- *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,steering,axis2 g1,axis2 g2,
- *     pitch,roll,yaw   (IMU angles in degrees, "nan" until the IMU is ready)
+ *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,pitch,roll,yaw
+ *     (IMU angles in degrees, "nan" until the IMU is ready)
  *
  * Libraries: ICM45686 by TDK/Invensense (Library Manager).
  */
 
-#include <Servo.h>    // ESCs only (the servos go through the PCA9685)
+#include <Servo.h>    // ESCs and gimbal servos
 #include <EEPROM.h>
 #include <Wire.h>
 #include <ICM45686.h>
@@ -120,32 +102,10 @@ const float THROTTLE_RAMP_PCT_PER_S = 100.0;
 // Stop props if no command for this long
 const unsigned long COMMAND_TIMEOUT_MS = 500;
 
-// 2nd gimbal axis (one more servo per gimbal)
-const int AXIS2_DIR[2] = {1, -1};        // gimbal 2 is mirrored, like the main axis
-const float AXIS2_LIMIT_DEG = 150.0;
-
-// Steering
-const int STEER_DIR[2] = {1, -1};        // steer 2 is a mirror image of steer 1
-const float STEER_LIMIT_DEG = 45.0;      // max turn each way (raise if your linkage allows)
-const float STEER_SMOOTH_S = 0.1;
-const float STEER_SPEED_DEG_PER_S = 180.0;
-
 // Pins
 
 const int ESC_PINS[2]    = {2, 3};
-
-// PCA9685 servo driver channels (the numbers printed next to the servo headers)
-const int GIMBAL_CH[2] = {0, 1};
-const int AXIS2_CH[2]  = {2, 3};
-const int STEER_CH[2]  = {4, 5};
-
-// PCA9685 servo driver
-const uint8_t PCA_ADDR = 0x40;          // A0-A5 pads open
-// The chip's internal clock is nominally 25 MHz but varies by board (about 23-27 MHz).
-// If a servo's travel looks a few % short/long, adjust this. Center offsets are fixed
-// with the "z" zeros anyway.
-const float PCA_OSC_HZ = 25000000.0;
-const float SERVO_HZ = 50.0;
+const int GIMBAL_PINS[2] = {4, 5};    // outer-axis servo signal wires
 
 // IMU (ICM-45686)
 const uint16_t IMU_ODR_HZ      = 400;   // samples per second
@@ -181,19 +141,7 @@ const unsigned long TELEMETRY_MS = 50;
 // State
 
 Servo escs[2];
-
-bool pcaOk = false;                    // servo driver found on I2C
-int pcaLastTicks[16];                  // last value sent per channel (only send changes)
-float pcaUsPerTick = 0;
-unsigned long pcaRetryMs = 0;
-
-float steerZero[2]  = {0, 0};          // each steering servo's zero = wheel straight
-float steerTarget   = 0;               // steering angle asked for
-float steerNow      = 0;               // steering angle right now (gliding to target)
-
-float axis2Zero[2]   = {0, 0};          // each 2nd-axis servo's zero
-float axis2Target[2] = {0, 0};          // 2nd-axis angle asked for (from zero)
-float axis2Now[2]    = {0, 0};          // 2nd-axis angle right now (gliding)
+Servo gimbals[2];
 
 float gimbalZero[2]     = {0, 0};      // each gimbal's zero (from servo middle)
 float gimbalTarget[2]   = {0, 0};      // gimbal angle asked for (from zero)
@@ -239,12 +187,6 @@ struct SavedZeros {
   float zero[2];
 };
 
-// Steering zeros are saved right after the gimbal zeros
-const int  STEER_EEPROM_ADDR = EEPROM_ADDR + sizeof(SavedZeros);
-const long STEER_EEPROM_MAGIC = 0x53544552L;  // "STER"
-// 2nd-axis zeros right after the steering zeros
-const int  AXIS2_EEPROM_ADDR = STEER_EEPROM_ADDR + sizeof(SavedZeros);
-const long AXIS2_EEPROM_MAGIC = 0x41583220L;  // "AX2 "
 
 // Read one saved set of zeros. Returns false if nothing valid was saved.
 bool readZeros(int addr, long magic, float out[2]) {
@@ -267,112 +209,33 @@ void loadZeros() {
   if (!readZeros(EEPROM_ADDR, EEPROM_MAGIC, gimbalZero)) {
     for (int i = 0; i < 2; i++) gimbalZero[i] = DEFAULT_ZERO_DEG[i];
   }
-  if (!readZeros(STEER_EEPROM_ADDR, STEER_EEPROM_MAGIC, steerZero)) {
-    steerZero[0] = steerZero[1] = 0;
-  }
-  if (!readZeros(AXIS2_EEPROM_ADDR, AXIS2_EEPROM_MAGIC, axis2Zero)) {
-    axis2Zero[0] = axis2Zero[1] = 0;
-  }
 }
 
 void saveZeros() {
   writeZeros(EEPROM_ADDR, EEPROM_MAGIC, gimbalZero);
-  writeZeros(STEER_EEPROM_ADDR, STEER_EEPROM_MAGIC, steerZero);
-  writeZeros(AXIS2_EEPROM_ADDR, AXIS2_EEPROM_MAGIC, axis2Zero);
 }
 
-// The app reads this line: gimbal 1, gimbal 2, steer 1, steer 2, axis2 1, axis2 2
+// The app reads this line: gimbal 1, gimbal 2
 void printZeros() {
   out.print(F("# zero: "));
   out.print(gimbalZero[0], 1); out.print(' ');
-  out.print(gimbalZero[1], 1); out.print(' ');
-  out.print(steerZero[0], 1);  out.print(' ');
-  out.print(steerZero[1], 1);  out.print(' ');
-  out.print(axis2Zero[0], 1);  out.print(' ');
-  out.println(axis2Zero[1], 1);
-}
-
-// PCA9685 servo driver (I2C)
-
-const uint8_t PCA_MODE1    = 0x00;
-const uint8_t PCA_LED0     = 0x06;      // channel n starts at 0x06 + 4n
-const uint8_t PCA_PRESCALE = 0xFE;
-const uint8_t MODE1_AI     = 0x20;      // auto-increment registers
-const uint8_t MODE1_SLEEP  = 0x10;
-const uint8_t MODE1_RESTART = 0x80;
-
-bool pcaWrite8(uint8_t reg, uint8_t val) {
-  Wire.beginTransmission(PCA_ADDR);
-  Wire.write(reg);
-  Wire.write(val);
-  return Wire.endTransmission() == 0;
-}
-
-// Find the chip, put it to sleep and set 50 Hz. Outputs stay off until pcaWake().
-bool pcaStart() {
-  Wire.beginTransmission(PCA_ADDR);
-  if (Wire.endTransmission() != 0) return false;
-  int prescale = (int)(PCA_OSC_HZ / (4096.0 * SERVO_HZ) + 0.5) - 1;   // 121 at 25 MHz
-  pcaUsPerTick = 1e6 * (prescale + 1) / PCA_OSC_HZ;                  // ~4.9 us
-  for (int i = 0; i < 16; i++) pcaLastTicks[i] = -1;
-  return pcaWrite8(PCA_MODE1, MODE1_SLEEP | MODE1_AI)    // prescale can only change while asleep
-      && pcaWrite8(PCA_PRESCALE, prescale);
-}
-
-void pcaWake() {
-  pcaWrite8(PCA_MODE1, MODE1_AI);
-  delayMicroseconds(600);                                // oscillator start-up
-  pcaWrite8(PCA_MODE1, MODE1_AI | MODE1_RESTART);
-}
-
-// Pulse width on one channel (on at tick 0, off after "us")
-void pcaPulseUs(int ch, int us) {
-  if (!pcaOk) return;
-  int ticks = constrain((int)(us / pcaUsPerTick + 0.5), 0, 4095);
-  if (ticks == pcaLastTicks[ch]) return;
-  Wire.beginTransmission(PCA_ADDR);
-  Wire.write(PCA_LED0 + 4 * ch);
-  Wire.write(0); Wire.write(0);                          // ON  = 0
-  Wire.write(ticks & 0xFF); Wire.write(ticks >> 8);      // OFF = ticks
-  if (Wire.endTransmission() == 0) pcaLastTicks[ch] = ticks;
-  else pcaOk = false;                                    // lost it: setupServos() retries
+  out.println(gimbalZero[1], 1);
 }
 
 // outputs
 
-// Degrees from the servo middle -> pulse
-void writeServo(int ch, float deg) {
-  int us = (int)(SERVO_CENTER_US + deg * SERVO_US_PER_DEG + 0.5);
-  pcaPulseUs(ch, constrain(us, SERVO_MIN_US, SERVO_MAX_US));
+int lastServoUs[2] = {-1, -1};         // only rewrite when the pulse changes
+
+// Degrees from the servo middle -> pulse on gimbal servo i
+void writeServo(int i, float deg) {
+  int us = constrain((int)(SERVO_CENTER_US + deg * SERVO_US_PER_DEG + 0.5), SERVO_MIN_US, SERVO_MAX_US);
+  if (us == lastServoUs[i]) return;
+  gimbals[i].writeMicroseconds(us);
+  lastServoUs[i] = us;
 }
 
 void writeGimbals() {
-  for (int i = 0; i < 2; i++) writeServo(GIMBAL_CH[i], gimbalZero[i] + GIMBAL_DIR[i] * gimbalNow[i]);
-}
-
-void writeAxis2() {
-  for (int i = 0; i < 2; i++) writeServo(AXIS2_CH[i], axis2Zero[i] + AXIS2_DIR[i] * axis2Now[i]);
-}
-
-void writeSteering() {
-  for (int i = 0; i < 2; i++) writeServo(STEER_CH[i], steerZero[i] + STEER_DIR[i] * steerNow);
-}
-
-// Start the servo driver: load every servo's position while asleep, then turn the
-// outputs on so they go straight to where they should be. Called again (once a
-// second) if the driver is missing or drops off the bus.
-void setupServos() {
-  bool wasOk = pcaOk;
-  pcaOk = pcaStart();
-  if (!pcaOk) {
-    if (wasOk || pcaRetryMs == 0) out.println(F("# ERROR: servo driver (PCA9685) not found at I2C 0x40. Check SDA 18, SCL 19, VCC 3.3V, GND."));
-    return;
-  }
-  writeGimbals();
-  writeAxis2();
-  writeSteering();
-  pcaWake();
-  out.println(F("# servo driver OK"));
+  for (int i = 0; i < 2; i++) writeServo(i, gimbalZero[i] + GIMBAL_DIR[i] * gimbalNow[i]);
 }
 
 // ---------- IMU: pitch / roll / yaw ----------
@@ -392,7 +255,8 @@ int calN = 0;
 unsigned long calStartMs = 0, imuLastUs = 0, imuRetryMs = 0;
 float imuPitch = NAN, imuRoll = NAN, imuYaw = NAN;   // degrees, for telemetry
 
-const int  IMU_EEPROM_ADDR  = AXIS2_EEPROM_ADDR + sizeof(SavedZeros);
+// Same spot as before (after 3 zero slots, 2 now unused) so the saved IMU zero is kept
+const int  IMU_EEPROM_ADDR  = EEPROM_ADDR + 3 * sizeof(SavedZeros);
 const long IMU_EEPROM_MAGIC = 0x494D5530L;   // "IMU0"
 struct SavedImu { long magic; float q[4]; };
 
@@ -613,19 +477,7 @@ void moveGimbals(float dtS) {
   writeGimbals();
 }
 
-void moveAxis2(float dtS) {
-  for (int i = 0; i < 2; i++) {
-    axis2Now[i] = glide(axis2Now[i], axis2Target[i], dtS, GIMBAL_SMOOTH_S, GIMBAL_SPEED_DEG_PER_S);
-  }
-  writeAxis2();
-}
-
-void moveSteering(float dtS) {
-  steerNow = glide(steerNow, steerTarget, dtS, STEER_SMOOTH_S, STEER_SPEED_DEG_PER_S);
-  writeSteering();
-}
-
-// I2C bus check ("b"): list every device on both buses
+// I2C bus check ("b"): list every device on the IMU bus
 int readReg(TwoWire &bus, uint8_t addr, uint8_t reg) {
   bus.beginTransmission(addr);
   bus.write(reg);
@@ -642,9 +494,7 @@ void scanBus(TwoWire &bus, const __FlashStringHelper *name) {
     if (bus.endTransmission() != 0) continue;
     found++;
     out.print(F("#   0x")); out.print(a, HEX);
-    if (a == 0x40) out.print(F("  PCA9685 servo driver"));
-    else if (a == 0x70) out.print(F("  PCA9685 all-call"));
-    else if (a == 0x68 || a == 0x69) {
+    if (a == 0x68 || a == 0x69) {
       int id = readReg(bus, a, 0x72);
       out.print(id == 0xE9 ? F("  ICM-45686 IMU") : F("  IMU? not an ICM-45686, WHO_AM_I(0x72)=0x"));
       if (id != 0xE9) out.print(id, HEX);
@@ -655,7 +505,6 @@ void scanBus(TwoWire &bus, const __FlashStringHelper *name) {
 }
 
 void scanI2C() {
-  scanBus(Wire,  F("# I2C bus 0 (SDA 18, SCL 19): servo driver, expect 0x40"));
   scanBus(Wire1, F("# I2C bus 1 (SDA1 17, SCL1 16): IMU, expect 0x68 or 0x69"));
 }
 
@@ -678,18 +527,6 @@ void handleLine(char *line) {
       gimbalTarget[i]   = constrain(v[i],     -GIMBAL_LIMIT_DEG, GIMBAL_LIMIT_DEG);
       throttleTarget[i] = constrain(v[i + 2], 0, MAX_THROTTLE_PCT);
     }
-    char *end;
-    float steer = strtod(p, &end);                  // optional 5th number
-    if (end != p) {
-      steerTarget = constrain(steer, -STEER_LIMIT_DEG, STEER_LIMIT_DEG);
-      p = end;
-      for (int i = 0; i < 2; i++) {               // optional 6th and 7th numbers
-        float a = strtod(p, &end);
-        if (end == p) break;
-        axis2Target[i] = constrain(a, -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG);
-        p = end;
-      }
-    }
     lastCommandMs = millis();
   } else if (c == 'a') {
     if (throttleTarget[0] > 0 || throttleTarget[1] > 0) {
@@ -709,18 +546,14 @@ void handleLine(char *line) {
     if (end == p) { printZeros(); return; }       // just "z"
     p = end;
     float deg = strtod(p, &end);
-    if (end == p || which < 1 || which > 6) {
-      out.println(F("# usage: z <1-2 gimbal, 3-4 steer, 5-6 axis 2> <degrees>"));
+    if (end == p || which < 1 || which > 2) {
+      out.println(F("# usage: z <1 or 2 gimbal> <degrees>"));
       return;
     }
     deg = constrain(deg, -ZERO_LIMIT_DEG, ZERO_LIMIT_DEG);
-    if (which <= 2) gimbalZero[which - 1] = deg;
-    else if (which <= 4) steerZero[which - 3] = deg;
-    else                 axis2Zero[which - 5] = deg;
+    gimbalZero[which - 1] = deg;
     saveZeros();
     writeGimbals();
-    writeAxis2();
-    writeSteering();
     printZeros();
   } else if (c == 'i') {
     if (armed) {
@@ -778,9 +611,6 @@ void sendTelemetry() {
   out.print(armed ? throttle[0] : 0, 1); out.print(',');
   out.print(armed ? throttle[1] : 0, 1); out.print(',');
   out.print(armed ? 1 : 0);         out.print(',');
-  out.print(steerNow, 1);              out.print(',');
-  out.print(axis2Now[0], 1);           out.print(',');
-  out.print(axis2Now[1], 1);           out.print(',');
   bool ok = imuMode == IMU_RUN || imuMode == IMU_CAL_ZERO;
   if (ok) {
     out.print(imuPitch, 1); out.print(',');
@@ -802,16 +632,16 @@ void setup() {
   for (int i = 0; i < 2; i++) escs[i].attach(ESC_PINS[i], ESC_MIN_US, ESC_MAX_US);
   writeEscs();
 
+  // Gimbals: start right at their saved zero
   loadZeros();
-  Wire.begin();                        // bus 0: servo driver
-  Wire.setClock(400000);
+  for (int i = 0; i < 2; i++) gimbals[i].attach(GIMBAL_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
+  writeGimbals();
+
   Wire1.begin();                       // bus 1: IMU
   Wire1.setClock(400000);
-  setupServos();
-  pcaRetryMs = millis();
 
   loadImuZero();
-  if (!imuStart()) out.println(F("# no IMU found (check SDA 18, SCL 19, 3.3V, GND); still looking"));
+  if (!imuStart()) out.println(F("# no IMU found (check SDA1 17, SCL1 16, 3.3V, GND); still looking"));
   imuRetryMs = millis();
 
   lastLoopMs = millis();
@@ -831,17 +661,9 @@ void loop() {
     disarm(F("no command for 0.5 s"));
   }
 
-  // Servo driver missing or dropped off the bus: try again once a second
-  if (!pcaOk && now - pcaRetryMs >= 1000) {
-    pcaRetryMs = now;
-    setupServos();
-  }
-
   rampThrottle(dtS);
   writeEscs();
   moveGimbals(dtS);
-  moveAxis2(dtS);
-  moveSteering(dtS);
   updateImu();
 
   if (now - lastTelemetryMs >= TELEMETRY_MS) {

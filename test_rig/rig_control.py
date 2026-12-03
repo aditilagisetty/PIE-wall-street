@@ -36,22 +36,14 @@ Keyboard controls (click on the app window first so it gets your key presses):
                     is in MODES below. Hold Shift too for slow, fine control.
                     Max is MAX_THROTTLE_PCT below.
 
-    Left / Right    Hold to move both gimbals' outer axis smoothly, TILT_RATE
+    Left / Right    Hold to move both gimbals smoothly, TILT_RATE
                     degrees per second. Hold Shift too for slow, fine control.
                     If the gimbals are at different angles, both move by the
                     same amount (the gap between them stays).
 
-    W / S           Hold to move both gimbals' inner axis (W = positive,
-                    S = negative), TILT_RATE degrees per second. Shift = slow.
-
     I               Zero the IMU here (hold the car still 1 s).
 
-    Q / E           Hold to steer the front wheels (Q = negative, E = positive),
-                    STEER_RATE degrees per second. Hold Shift too for slow.
-
-    C               Center the steering (wheels straight, 0).
-
-    L               Level the gimbals (both axes back to 0).
+    L               Level the gimbals (both back to 0).
 
     R               Start recording to a CSV file in the logs folder.
                     Press R again to stop and save.
@@ -66,20 +58,19 @@ Power modes (pick one above the power slider):
                 MOTOR_CURVE. No current sensor, so this is an estimate.
     Put your own RCBenchmark numbers in MOTOR_CURVE to match your motors.
 
-Props, outer axis, inner axis: each has three sliders.
+Props and gimbals: each has three sliders.
     "Both ..." sets both to the same value.
     "Prop 1" / "Prop 2" or "Gimbal 1" / "Gimbal 2" set just that one.
     Same angle = both props tilt the same way. The Teensy flips gimbal 2
-    (both axes) for you, since it's mounted on the other side of the car.
-    Outer axis = the main gimbal servo (SV1/SV2); inner axis = the 2nd servo
-    on each gimbal (SV3/SV4).
+    for you, since it's mounted on the other side of the car.
+    Gimbals = the outer-axis servos, on Teensy pins 4 (gimbal 1) and 5 (gimbal 2).
 To go to an exact value, type it in the box next to the slider and press
 Enter (or Set). The Teensy glides there smoothly; it never jumps.
 
 Sequence box (under the sliders):
     One step per line, held for its seconds, then the next step:
-        seconds, outer, inner, prop                                (both the same)
-        seconds, outer1, outer2, inner1, inner2, prop1, prop2      (each its own)
+        seconds, gimbal, prop                          (both the same)
+        seconds, gimbal1, gimbal2, prop1, prop2        (each its own)
     Commas or spaces; "#" starts a comment; a header row is skipped.
     Prop numbers are in the unit picked above the power sliders (us, %, A or
     rpm), checked when you press Play. Import file... loads a .csv / .txt.
@@ -98,9 +89,6 @@ IMU (big readout at the top, also on the angle graph):
                   1 s). Saved on the Teensy.
     True zero     forget "Zero here": pitch/roll measured from real level
                   (gravity). Right only if the IMU board is mounted flat.
-
-Steering (front wheels):
-    0 = straight, - turns one way, + turns the other
 
 Graphs always run live (last PLOT_SECONDS). Data is only saved to CSV
 while recording (R or "Start recording").
@@ -144,7 +132,6 @@ WIFI_CHOICE = "Wi-Fi: Pi (address in the Pi IP box)"
 SEND_EVERY_MS = 20                 # how often to send commands
 MAX_THROTTLE_PCT = 40              # max throttle (raise later)
 GIMBAL_LIMIT_DEG = 150             # max tilt (servo does 300 deg total = +-150)
-AXIS2_LIMIT_DEG = 150              # max 2nd-axis angle (match test_rig.ino)
 PLOT_SECONDS = 30                  # seconds shown on the graphs
 PLOT_EVERY_MS = 400                # graph redraw (slower = smoother controls)
 LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
@@ -176,13 +163,9 @@ THROTTLE_RATE = 15                 # % per second
 THROTTLE_RATE_SLOW = 3
 TILT_RATE = 40                     # degrees per second
 TILT_RATE_SLOW = 8
-STEER_LIMIT_DEG = 45               # max steering each way (match test_rig.ino)
-STEER_RATE = 60                    # degrees per second (Q / E keys)
-STEER_RATE_SLOW = 12
 KEY_TICK_MS = 15
 ZERO_STEP = 0.5                    # -/+ buttons in the zero box (deg)
-ZERO_NAMES = ["G1 outer", "G2 outer", "Steer 1", "Steer 2",    # z 1..6 on the Teensy
-              "G1 inner", "G2 inner"]
+ZERO_NAMES = ["Gimbal 1", "Gimbal 2"]   # z 1, z 2 on the Teensy
 
 
 _THR, _RPM, _THRUST, _AMPS = (np.array(col, dtype=float) for col in zip(*MOTOR_CURVE))
@@ -239,15 +222,15 @@ MODES = {
 }
 
 SEQ_EXAMPLE = (
-    "# one step per line. 4 numbers = both the same:\n"
-    "#   seconds, outer, inner, prop\n"
-    "# or 7 numbers = each one on its own:\n"
-    "#   seconds, outer1, outer2, inner1, inner2, prop1, prop2\n"
+    "# one step per line. 3 numbers = both the same:\n"
+    "#   seconds, gimbal, prop\n"
+    "# or 5 numbers = each one on its own:\n"
+    "#   seconds, gimbal1, gimbal2, prop1, prop2\n"
     "# prop is in the unit picked above (us / % / A / rpm)\n"
-    "2, 0, 0, 1000\n"
-    "3, 20, 0, 1150\n"
-    "3, 20, 10, 0, 0, 1200, 1150\n"
-    "2, 0, 0, 1000\n")
+    "2, 0, 1000\n"
+    "3, 20, 1150\n"
+    "3, 20, 10, 1200, 1150\n"
+    "2, 0, 1000\n")
 
 
 # USB connection
@@ -331,8 +314,7 @@ class NetLink:
 
 # App
 
-FIELDS = ["time_s", "gimbal1_deg", "gimbal2_deg", "axis2_1_deg", "axis2_2_deg",
-          "steer_deg", "throttle1_pct", "throttle2_pct",
+FIELDS = ["time_s", "gimbal1_deg", "gimbal2_deg", "throttle1_pct", "throttle2_pct",
           "esc1_us", "esc2_us", "armed",
           "rpm1_est", "rpm2_est",
           "thrust1_g_est", "thrust2_g_est", "amps1_est", "amps2_est",
@@ -439,7 +421,7 @@ class App:
         self._update_power_title()
 
         # Outer axis (main gimbal servos). "Both" sets both gimbals; Gimbal 1 / 2 set just one.
-        obox = ttk.LabelFrame(sliders, text="Outer axis (deg)   keys: Left / Right", padding=4)
+        obox = ttk.LabelFrame(sliders, text="Gimbals, outer axis (deg)   keys: Left / Right", padding=4)
         obox.pack(anchor="w", fill="x", pady=(0, 6))
         self.tilt_var = tk.DoubleVar(value=0)
         self.g_vars = [tk.DoubleVar(value=0), tk.DoubleVar(value=0)]
@@ -450,16 +432,7 @@ class App:
         self.tilt_lbl = ttk.Label(obox, text="0 deg", font=("Consolas", 8))
         self.tilt_lbl.pack(anchor="w")
 
-        # Inner axis (2nd servo on each gimbal; the Teensy mirrors gimbal 2)
-        ibox = ttk.LabelFrame(sliders, text="Inner axis (deg)   keys: W / S", padding=4)
-        ibox.pack(anchor="w", fill="x", pady=(0, 6))
-        self.axis2_var = tk.DoubleVar(value=0)
-        self.a2_vars = [tk.DoubleVar(value=0), tk.DoubleVar(value=0)]
-        self.axis2_entry_var, self.a2_entry_vars = self._slider_group(
-            ibox, ["Both gimbals", "Gimbal 1", "Gimbal 2"], self.axis2_var, self.a2_vars,
-            -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, self.set_axis2_both,
-            self.set_axis2_from_box, self.set_axis2_one_from_box)
-        ttk.Button(sliders, text="Level gimbals (both axes to 0)   L",
+        ttk.Button(sliders, text="Level gimbals (both to 0)   L",
                    command=self.level_gimbals).pack(anchor="w", pady=(0, 6))
 
         # Sequence: steps of (seconds, angles, prop) played in order
@@ -478,14 +451,6 @@ class App:
         ttk.Checkbutton(srow, text="record while playing", variable=self.seq_rec_var).pack(side="left", padx=(6, 0))
         self.seq_lbl = ttk.Label(sbox, text="", font=("Consolas", 8))
         self.seq_lbl.pack(anchor="w")
-
-        # Steering: one angle for both front wheels (Teensy code mirrors steer 2)
-        ttk.Label(controls, text=f"Steering (deg, 0 = straight, max {STEER_LIMIT_DEG})").pack(anchor="w")
-        self.steer_var = tk.DoubleVar(value=0)
-        ttk.Scale(controls, from_=-STEER_LIMIT_DEG, to=STEER_LIMIT_DEG, variable=self.steer_var,
-                  orient="horizontal", length=240).pack(anchor="w")
-        self.steer_entry_var = self._value_box(controls, self.set_steer_from_box)
-        ttk.Button(controls, text="Center steering", command=lambda: self.steer_var.set(0)).pack(anchor="w", pady=(2, 10))
 
         zbox = ttk.LabelFrame(controls, text="Zero (deg from servo middle)", padding=4)
         zbox.pack(anchor="w", fill="x", pady=(0, 10))
@@ -506,8 +471,8 @@ class App:
         ttk.Label(controls, font=("Consolas", 8), justify="left", text=(
             "Keys (click this window first), Shift = slow\n"
             " Space/Esc STOP   A arm    R record\n"
-            " Up/Down props    Left/Right outer   W/S inner\n"
-            " Q/E steer   C center   L level   I zero IMU")).pack(anchor="w")
+            " Up/Down props    Left/Right gimbals\n"
+            " L level   I zero IMU")).pack(anchor="w")
 
         ttk.Separator(controls).pack(fill="x", pady=6)
         brow = ttk.Frame(controls)
@@ -529,13 +494,11 @@ class App:
 
         self.ax_angle.set_ylabel("angle (deg)")
         self.ax_angle.set_ylim(-GIMBAL_LIMIT_DEG - 5, GIMBAL_LIMIT_DEG + 5)
-        self.l_g1, = self.ax_angle.plot([], [], label="outer g1")
-        self.l_g2, = self.ax_angle.plot([], [], label="outer g2", linestyle="--")
-        self.l_a2, = self.ax_angle.plot([], [], label="inner g1", linestyle="-.")
-        self.l_st, = self.ax_angle.plot([], [], label="steering", linestyle=":")
+        self.l_g1, = self.ax_angle.plot([], [], label="gimbal 1")
+        self.l_g2, = self.ax_angle.plot([], [], label="gimbal 2", linestyle="--")
         self.l_pitch, = self.ax_angle.plot([], [], label="IMU pitch", color="#1565c0", linewidth=2)
         self.l_roll, = self.ax_angle.plot([], [], label="IMU roll", color="#2e7d32", linewidth=2)
-        self.ax_angle.legend(loc="upper left", fontsize=7, ncol=3)
+        self.ax_angle.legend(loc="upper left", fontsize=7, ncol=2)
 
         self.ax_rpm.set_ylabel("prop RPM (estimated)")
         self.ax_rpm.set_xlabel("time (s)")
@@ -578,18 +541,6 @@ class App:
             else:
                 one_entries.append(ent_var)
         return both_entry, one_entries
-
-    def _value_box(self, parent, on_set):
-        """Small 'type a value' box + Set button under a slider."""
-        row = ttk.Frame(parent)
-        row.pack(anchor="w", pady=(2, 0))
-        ttk.Label(row, text="Go to").pack(side="left")
-        var = tk.StringVar()
-        ent = ttk.Entry(row, textvariable=var, width=7)
-        ent.pack(side="left", padx=4)
-        ent.bind("<Return>", lambda e: on_set())
-        ttk.Button(row, text="Set", width=4, command=on_set).pack(side="left")
-        return var
 
     def _read_box(self, var, lo, hi, name):
         try:
@@ -664,32 +615,9 @@ class App:
         if v is not None:
             self.g_vars[i].set(v)
 
-    def set_steer_from_box(self):
-        v = self._read_box(self.steer_entry_var, -STEER_LIMIT_DEG, STEER_LIMIT_DEG, "Steering")
-        if v is not None:
-            self.steer_var.set(v)
-
-    def set_axis2_from_box(self):
-        v = self._read_box(self.axis2_entry_var, -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, "Inner axis")
-        if v is not None:
-            self.set_axis2_both(v)
-
-    def set_axis2_one_from_box(self, i):
-        v = self._read_box(self.a2_entry_vars[i], -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, f"Gimbal {i + 1} inner axis")
-        if v is not None:
-            self.a2_vars[i].set(v)
-
-    def set_axis2_both(self, v):
-        """Both gimbals' inner axis at the same angle."""
-        v = min(AXIS2_LIMIT_DEG, max(-AXIS2_LIMIT_DEG, v))
-        self.axis2_var.set(v)
-        for a in self.a2_vars:
-            a.set(v)
-
     def level_gimbals(self):
-        """Both axes of both gimbals back to 0."""
+        """Both gimbals back to 0."""
         self.set_both(0)
-        self.set_axis2_both(0)
 
     def set_both(self, v):
         """Put both gimbals at the same angle."""
@@ -710,8 +638,6 @@ class App:
             "<KeyPress-R>": self.toggle_record,
             "<KeyPress-l>": self.level_gimbals,
             "<KeyPress-L>": self.level_gimbals,
-            "<KeyPress-c>": lambda: self.steer_var.set(0),
-            "<KeyPress-C>": lambda: self.steer_var.set(0),
             "<KeyPress-i>": self.zero_imu,
             "<KeyPress-I>": self.zero_imu,
         }
@@ -729,11 +655,6 @@ class App:
                 for widget in (self.root, self.port_box):   # port_box: don't let the dropdown grab arrows
                     widget.bind(f"<{mod}KeyPress-{key}>", lambda e, k=key: self._arrow(e, k, True))
                     widget.bind(f"<{mod}KeyRelease-{key}>", lambda e, k=key: self._arrow(e, k, False))
-        # Q / E: steer, W / S: 2nd axis, while held
-        for key in ("q", "e", "Q", "E", "w", "s", "W", "S"):
-            name = key.lower()
-            self.root.bind(f"<KeyPress-{key}>", lambda e, k=name: self._arrow(e, k, True))
-            self.root.bind(f"<KeyRelease-{key}>", lambda e, k=name: self._arrow(e, k, False))
         for key in ("Shift_L", "Shift_R"):
             self.root.bind(f"<KeyPress-{key}>", lambda e: setattr(self, "shift", True))
             self.root.bind(f"<KeyRelease-{key}>", lambda e: setattr(self, "shift", False))
@@ -775,18 +696,6 @@ class App:
             for g in self.g_vars:
                 g.set(min(GIMBAL_LIMIT_DEG, max(-GIMBAL_LIMIT_DEG, g.get() + step)))
             self.tilt_var.set(sum(g.get() for g in self.g_vars) / 2)
-        ax2 = ("w" in self.held) - ("s" in self.held)
-        if ax2:
-            rate = TILT_RATE_SLOW if self.shift else TILT_RATE
-            step = ax2 * rate * dt
-            for a in self.a2_vars:
-                a.set(min(AXIS2_LIMIT_DEG, max(-AXIS2_LIMIT_DEG, a.get() + step)))
-            self.axis2_var.set(sum(a.get() for a in self.a2_vars) / 2)
-        steer = ("e" in self.held) - ("q" in self.held)
-        if steer:
-            rate = STEER_RATE_SLOW if self.shift else STEER_RATE
-            v = self.steer_var.get() + steer * rate * dt
-            self.steer_var.set(min(STEER_LIMIT_DEG, max(-STEER_LIMIT_DEG, v)))
         self.root.after(KEY_TICK_MS, self.tick_keys)
 
     def log(self, text):
@@ -872,7 +781,7 @@ class App:
     # Sequence
 
     def parse_sequence(self, text):
-        """Lines of 'seconds, outer, inner, prop' or 'seconds, outer1, outer2, inner1, inner2, prop1, prop2'.
+        """Lines of 'seconds, gimbal, prop' or 'seconds, gimbal1, gimbal2, prop1, prop2'.
         Props are in the current power mode's units. Returns steps with prop as throttle %."""
         to_pct = self.mode()[6]
         steps = []
@@ -883,25 +792,24 @@ class App:
             try:
                 v = [float(x) for x in line.replace(",", " ").split()]
             except ValueError:
-                if not steps:              # a header row like "seconds,outer,..." is fine
+                if not steps:              # a header row like "seconds,gimbal,..." is fine
                     continue
                 raise ValueError(f"line {n}: not numbers: {raw.strip()}")
-            if len(v) == 4:
-                v = [v[0], v[1], v[1], v[2], v[2], v[3], v[3]]
-            if len(v) != 7:
-                raise ValueError(f"line {n}: needs 4 or 7 numbers, has {len(v)}: {raw.strip()}")
-            secs, o1, o2, i1, i2, p1, p2 = v
+            if len(v) == 3:
+                v = [v[0], v[1], v[1], v[2], v[2]]
+            if len(v) != 5:
+                raise ValueError(f"line {n}: needs 3 or 5 numbers, has {len(v)}: {raw.strip()}")
+            secs, o1, o2, p1, p2 = v
             if secs <= 0:
                 raise ValueError(f"line {n}: seconds must be more than 0")
-            for name, a, lim in (("outer", o1, GIMBAL_LIMIT_DEG), ("outer", o2, GIMBAL_LIMIT_DEG),
-                                 ("inner", i1, AXIS2_LIMIT_DEG), ("inner", i2, AXIS2_LIMIT_DEG)):
-                if abs(a) > lim:
-                    raise ValueError(f"line {n}: {name} {a:g} deg is past the +-{lim} limit")
+            for a in (o1, o2):
+                if abs(a) > GIMBAL_LIMIT_DEG:
+                    raise ValueError(f"line {n}: gimbal {a:g} deg is past the +-{GIMBAL_LIMIT_DEG} limit")
             for p in (p1, p2):
                 if not self.power_min() <= p <= self.power_max():
                     raise ValueError(f"line {n}: prop {p:g} is outside {self.power_min()}-{self.power_max()} "
                                      f"{self.mode()[1]} (the unit picked above)")
-            steps.append({"secs": secs, "outer": (o1, o2), "inner": (i1, i2),
+            steps.append({"secs": secs, "outer": (o1, o2),
                           "pct": (min(MAX_THROTTLE_PCT, max(0.0, to_pct(p1))),
                                   min(MAX_THROTTLE_PCT, max(0.0, to_pct(p2))))})
         if not steps:
@@ -972,10 +880,8 @@ class App:
             from_pct = self.mode()[7]
             for i in range(2):
                 self.g_vars[i].set(s["outer"][i])
-                self.a2_vars[i].set(s["inner"][i])
                 self.p_vars[i].set(round(from_pct(s["pct"][i]), 2))
             self.tilt_var.set(sum(s["outer"]) / 2)
-            self.axis2_var.set(sum(s["inner"]) / 2)
             self.throttle_var.set(self.p_vars[0].get())
         left = self.seq_step_end - now
         total = left + sum(x["secs"] for x in self.seq[self.seq_step:])
@@ -1006,7 +912,7 @@ class App:
         self.root.focus_set()
 
     def check_i2c(self):
-        """Ask the Teensy what it finds on bus 0 (servo driver, 0x40) and bus 1 (IMU, 0x68/0x69); answer shows in the log."""
+        """Ask the Teensy what it finds on the IMU bus (0x68/0x69); answer shows in the log."""
         if not self.link:
             self.log("connect first")
             return
@@ -1028,7 +934,7 @@ class App:
         self.root.after(1500, lambda: self.link is link and self.disconnect())
 
     def set_zero(self, i, nudge=0.0):
-        """Send zero i (gimbal 1, gimbal 2, steer 1, steer 2) to the Teensy (it saves it)."""
+        """Send gimbal i's zero to the Teensy (it saves it)."""
         if not self.link:
             self.log("connect first")
             return
@@ -1076,11 +982,9 @@ class App:
             f"prop {i + 1}: {pct_to_us(t):.0f}us {t:4.1f}% ~{estimate_amps(t):.1f}A "
             f"~{estimate_rpm(t):.0f}rpm {estimate_thrust_g(t):.0f}g" for i, t in enumerate((t1, t2))))
         self.tilt_lbl.configure(text=f"gimbal 1: {g1:+.1f} deg    gimbal 2: {g2:+.1f} deg")
-        steer = round(self.steer_var.get(), 1)
-        a21, a22 = (round(a.get(), 1) for a in self.a2_vars)
 
         if self.link:
-            self.link.send(f"s {g1} {g2} {t1} {t2} {steer} {a21} {a22}")
+            self.link.send(f"s {g1} {g2} {t1} {t2}")
         self.root.after(SEND_EVERY_MS, self.tick_control)
 
     def tick_read(self):
@@ -1105,23 +1009,19 @@ class App:
 
     def on_telemetry(self, line):
         parts = line.split(",")
-        if len(parts) not in (7, 8, 10, 13):   # 8 = + steering, 10 = + 2nd axis, 13 = + IMU
+        if len(parts) not in (10, 13):         # 10 = now; 13 = older firmware (3 more servo columns)
             return
         try:
             ms = int(parts[1])
             g1, g2, t1, t2 = (float(x) for x in parts[2:6])
             armed = parts[6] == "1"
-            steer = float(parts[7]) if len(parts) >= 8 else 0.0
-            a21, a22 = (float(x) for x in parts[8:10]) if len(parts) >= 10 else (0.0, 0.0)
-            pitch, roll, yaw = (float(x) for x in parts[10:13]) if len(parts) == 13 else (math.nan,) * 3
+            pitch, roll, yaw = (float(x) for x in parts[-3:])
         except ValueError:
             return
         if self.t0_ms is None or ms < self.t0_ms:
             self.t0_ms = ms
         self.armed = armed
         row = {"time_s": (ms - self.t0_ms) / 1000.0, "gimbal1_deg": g1, "gimbal2_deg": g2,
-               "axis2_1_deg": a21, "axis2_2_deg": a22,
-               "steer_deg": steer,
                "throttle1_pct": t1, "throttle2_pct": t2,
                "esc1_us": round(pct_to_us(t1)), "esc2_us": round(pct_to_us(t2)), "armed": int(armed),
                "rpm1_est": round(estimate_rpm(t1)), "rpm2_est": round(estimate_rpm(t2)),
@@ -1144,8 +1044,8 @@ class App:
 
     def on_zero(self, line):
         parts = line.split(":", 1)[1].split()
-        if len(parts) in (2, 4, 6):            # 4 = + steering, 6 = + 2nd axis
-            for var, val in zip(self.zero_vars, parts):
+        if len(parts) >= 2:                    # gimbal 1, gimbal 2 (older firmware prints more)
+            for var, val in zip(self.zero_vars, parts[:2]):
                 var.set(f"{float(val):g}")
 
     def update_status(self):
@@ -1169,9 +1069,7 @@ class App:
             self.yaw_lbl.configure(text=f"yaw {r['yaw_deg']:+.1f}° (drifts)\n+pitch = nose up, +roll = right down")
         if r:
             lines += ["",
-                      f"outer 1/2:  {r['gimbal1_deg']:+.1f} / {r['gimbal2_deg']:+.1f} deg",
-                      f"inner 1/2:  {r['axis2_1_deg']:+.1f} / {r['axis2_2_deg']:+.1f} deg",
-                      f"steering:   {r['steer_deg']:+.1f} deg",
+                      f"gimbal 1/2: {r['gimbal1_deg']:+.1f} / {r['gimbal2_deg']:+.1f} deg",
                       f"throttle:   {r['throttle1_pct']:.1f} / {r['throttle2_pct']:.1f} %",
                       f"RPM est:    {r['rpm1_est']} / {r['rpm2_est']}",
                       f"thrust est: {r['thrust1_g_est']} / {r['thrust2_g_est']} g",
@@ -1199,8 +1097,6 @@ class App:
             t = np.array([r["time_s"] for r in rows])
             self.l_g1.set_data(t, [r["gimbal1_deg"] for r in rows])
             self.l_g2.set_data(t, [r["gimbal2_deg"] for r in rows])
-            self.l_a2.set_data(t, [r["axis2_1_deg"] for r in rows])
-            self.l_st.set_data(t, [r["steer_deg"] for r in rows])
             self.l_pitch.set_data(t, [r["pitch_deg"] for r in rows])
             self.l_roll.set_data(t, [r["roll_deg"] for r in rows])
             self.l_r1e.set_data(t, [r["rpm1_est"] for r in rows])
