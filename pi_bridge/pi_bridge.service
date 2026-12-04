@@ -1,5 +1,5 @@
 [Unit]
-Description=Wall Street car: Wi-Fi <-> Teensy UART bridge
+Description=Wall Street car: local SSH tunnel <-> Teensy UART bridge
 After=network-online.target
 Wants=network-online.target
 

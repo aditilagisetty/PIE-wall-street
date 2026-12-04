@@ -1,8 +1,9 @@
 /*
- * Test Rig: props + gimbals (outer axis)
+ * Test Rig: two props + two directly driven gimbal servos + IMU
  *
- * Controls 2 props and the outer axis of 2 gimbals (one servo each).
- * Board: Teensy 4.0. Wiring: wiring/wallstreet_wiring.kicad_sch
+ * Controls 2 props and one gimbal servo per prop. Inner-axis and steering
+ * commands remain in the serial protocol but have no output in this build.
+ * Board: Teensy 4.0. Wiring for this build: README_DIRECT_PWM.md.
  *
  * Two ways in (same commands on both, replies go to both):
  *   - USB: laptop app (rig_control.py) or the Serial Monitor
@@ -14,27 +15,31 @@
  *
  * Motors: T-Motor V3115 900KV. Very strong! Clamp the rig down and start slow.
  *
- * Wiring:
+ * Wiring for this two-servo build:
  *   ESC 1 signal -> Teensy 2    ESC 2 signal -> Teensy 3   (props plug into the ESCs)
- *   Gimbal 1 servo signal -> Teensy 4    Gimbal 2 servo signal -> Teensy 5
- *     Servo red (+) -> buck +5V, servo brown/black -> GND. Never power servos
- *     from the Teensy.
- *   IMU on I2C bus 1 (Wire1, SDA1 17 / SCL1 16, 400 kHz): ICM45686
+ *   Gimbal 1 servo signal -> Teensy 4; gimbal 2 signal -> Teensy 5.
+ *   Power the servos from a suitable external 5-7.4 V supply and share GND
+ *   with the Teensy. No PCA9685 servo driver is used.
+ *   I2C bus 1 (Wire1, SDA1 17 / SCL1 16, 400 kHz): ICM45686 IMU
  *   Pi link: Teensy 8 (TX2) -> Pi pin 10 (RXD), Teensy 7 (RX2) <- Pi pin 8 (TXD)
  *   Connect all the grounds together.
  *   Don't connect the ESC red wires to anything.
  *
  * Commands:
- *   s 10 10 20 20   gimbal 1, gimbal 2, prop 1 %, prop 2 %
- *                   (extra numbers after these are ignored)
+ *   s 10 10 20 20 15 5 5
+ *                   gimbal 1, gimbal 2, prop 1 %, prop 2 %, steering,
+ *                   gimbal 1 axis 2, gimbal 2 axis 2
+ *                   (the last 3 are optional; leave them off and they stay put)
  *   a               arm the props (throttle must be 0)
  *   x               STOP
  *   z 1 3.5         make 3.5 deg (from servo middle) gimbal 1's new zero
  *   z 2 -2          make -2 deg gimbal 2's new zero
- *   z               print both zeros
+ *   z 3..6          retained for protocol compatibility; no output here
+ *   Z               save both current commanded gimbal positions as zero
+ *   z               print all zeros
  *   Zeros are saved on the Teensy, so they stay after unplugging.
  *   All other angles are measured from these zeros.
- *   b               I2C check: list every device on the IMU bus
+ *   b               I2C check: scan the IMU bus
  *   i               zero the IMU: hold the car still and level for 1 s.
  *                   Pitch, roll and yaw all become 0 here. The pitch/roll zero
  *                   is saved; yaw starts at 0 on every power-up.
@@ -48,23 +53,24 @@
  *   Yaw is gyro only (no compass): it drifts slowly. Re-zero with "i".
  *   If pitch and roll come out swapped or backwards, fix IMU_AXIS / IMU_SIGN.
  *
- * Gimbal 2 is mounted on the other side of the car, so it turns the opposite
- * way (GIMBAL_DIR). Same angle in = both props tilt the same way.
+ * Gimbal 2 is mounted on the other side of the car, so GIMBAL_DIR reverses
+ * its motion. Same angle in = both props tilt the same way.
  *
  * Safety:
- *   - Props start off.
+ *   - ESC pins 2/3 produce no PWM until an explicit arm command.
  *   - Props stop if no command comes for 0.5 s (app crashed, cable out,
  *     Wi-Fi dropped).
  *   - Throttle and gimbals glide smoothly to new values. STOP is instant.
  *
  * Sends back 20 times a second:
- *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,pitch,roll,yaw
- *     (IMU angles in degrees, "nan" until the IMU is ready)
+ *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,steering,axis2 g1,axis2 g2,
+ *     pitch,roll,yaw,accel_x,accel_y,accel_z
+ *     (angles in degrees, acceleration in g; "nan" when unavailable)
  *
  * Libraries: ICM45686 by TDK/Invensense (Library Manager).
  */
 
-#include <Servo.h>    // ESCs and gimbal servos
+#include <Servo.h>    // direct PWM for the two gimbal servos
 #include <EEPROM.h>
 #include <Wire.h>
 #include <ICM45686.h>
@@ -102,10 +108,20 @@ const float THROTTLE_RAMP_PCT_PER_S = 100.0;
 // Stop props if no command for this long
 const unsigned long COMMAND_TIMEOUT_MS = 500;
 
+// 2nd gimbal axis (one more servo per gimbal)
+const int AXIS2_DIR[2] = {1, -1};        // gimbal 2 is mirrored, like the main axis
+const float AXIS2_LIMIT_DEG = 150.0;
+
+// Steering
+const int STEER_DIR[2] = {1, -1};        // steer 2 is a mirror image of steer 1
+const float STEER_LIMIT_DEG = 45.0;      // max turn each way (raise if your linkage allows)
+const float STEER_SMOOTH_S = 0.1;
+const float STEER_SPEED_DEG_PER_S = 180.0;
+
 // Pins
 
 const int ESC_PINS[2]    = {2, 3};
-const int GIMBAL_PINS[2] = {4, 5};    // outer-axis servo signal wires
+const int GIMBAL_PINS[2] = {4, 5};
 
 // IMU (ICM-45686)
 const uint16_t IMU_ODR_HZ      = 400;   // samples per second
@@ -140,8 +156,15 @@ const unsigned long TELEMETRY_MS = 50;
 
 // State
 
-Servo escs[2];
 Servo gimbals[2];
+
+float steerZero[2]  = {0, 0};          // each steering servo's zero = wheel straight
+float steerTarget   = 0;               // steering angle asked for
+float steerNow      = 0;               // steering angle right now (gliding to target)
+
+float axis2Zero[2]   = {0, 0};          // each 2nd-axis servo's zero
+float axis2Target[2] = {0, 0};          // 2nd-axis angle asked for (from zero)
+float axis2Now[2]    = {0, 0};          // 2nd-axis angle right now (gliding)
 
 float gimbalZero[2]     = {0, 0};      // each gimbal's zero (from servo middle)
 float gimbalTarget[2]   = {0, 0};      // gimbal angle asked for (from zero)
@@ -187,6 +210,12 @@ struct SavedZeros {
   float zero[2];
 };
 
+// Steering zeros are saved right after the gimbal zeros
+const int  STEER_EEPROM_ADDR = EEPROM_ADDR + sizeof(SavedZeros);
+const long STEER_EEPROM_MAGIC = 0x53544552L;  // "STER"
+// 2nd-axis zeros right after the steering zeros
+const int  AXIS2_EEPROM_ADDR = STEER_EEPROM_ADDR + sizeof(SavedZeros);
+const long AXIS2_EEPROM_MAGIC = 0x41583220L;  // "AX2 "
 
 // Read one saved set of zeros. Returns false if nothing valid was saved.
 bool readZeros(int addr, long magic, float out[2]) {
@@ -209,33 +238,49 @@ void loadZeros() {
   if (!readZeros(EEPROM_ADDR, EEPROM_MAGIC, gimbalZero)) {
     for (int i = 0; i < 2; i++) gimbalZero[i] = DEFAULT_ZERO_DEG[i];
   }
+  if (!readZeros(STEER_EEPROM_ADDR, STEER_EEPROM_MAGIC, steerZero)) {
+    steerZero[0] = steerZero[1] = 0;
+  }
+  if (!readZeros(AXIS2_EEPROM_ADDR, AXIS2_EEPROM_MAGIC, axis2Zero)) {
+    axis2Zero[0] = axis2Zero[1] = 0;
+  }
 }
 
 void saveZeros() {
   writeZeros(EEPROM_ADDR, EEPROM_MAGIC, gimbalZero);
+  writeZeros(STEER_EEPROM_ADDR, STEER_EEPROM_MAGIC, steerZero);
+  writeZeros(AXIS2_EEPROM_ADDR, AXIS2_EEPROM_MAGIC, axis2Zero);
 }
 
-// The app reads this line: gimbal 1, gimbal 2
+// The app reads this line: gimbal 1, gimbal 2, steer 1, steer 2, axis2 1, axis2 2
 void printZeros() {
   out.print(F("# zero: "));
   out.print(gimbalZero[0], 1); out.print(' ');
-  out.println(gimbalZero[1], 1);
+  out.print(gimbalZero[1], 1); out.print(' ');
+  out.print(steerZero[0], 1);  out.print(' ');
+  out.print(steerZero[1], 1);  out.print(' ');
+  out.print(axis2Zero[0], 1);  out.print(' ');
+  out.println(axis2Zero[1], 1);
 }
 
 // outputs
 
-int lastServoUs[2] = {-1, -1};         // only rewrite when the pulse changes
-
-// Degrees from the servo middle -> pulse on gimbal servo i
-void writeServo(int i, float deg) {
-  int us = constrain((int)(SERVO_CENTER_US + deg * SERVO_US_PER_DEG + 0.5), SERVO_MIN_US, SERVO_MAX_US);
-  if (us == lastServoUs[i]) return;
-  gimbals[i].writeMicroseconds(us);
-  lastServoUs[i] = us;
+// Degrees from the servo middle -> pulse
+void writeServo(Servo &servo, float deg) {
+  int us = (int)(SERVO_CENTER_US + deg * SERVO_US_PER_DEG + 0.5);
+  servo.writeMicroseconds(constrain(us, SERVO_MIN_US, SERVO_MAX_US));
 }
 
 void writeGimbals() {
-  for (int i = 0; i < 2; i++) writeServo(i, gimbalZero[i] + GIMBAL_DIR[i] * gimbalNow[i]);
+  for (int i = 0; i < 2; i++) writeServo(gimbals[i], gimbalZero[i] + GIMBAL_DIR[i] * gimbalNow[i]);
+}
+
+void writeAxis2() {
+  // No inner-axis servos are connected in this two-servo build.
+}
+
+void writeSteering() {
+  // No steering servos are connected in this two-servo build.
 }
 
 // ---------- IMU: pitch / roll / yaw ----------
@@ -249,14 +294,16 @@ ImuMode imuMode = IMU_OFF;
 float imuQ[4]    = {1, 0, 0, 0};        // filter state (w, x, y, z)
 float imuMount[4] = {1, 0, 0, 0};       // saved pitch/roll zero (applied on the car side)
 float imuYaw0 = 0;                      // yaw zero (not saved)
+bool imuZeroLoaded = false;
 float gyroBias[3] = {0, 0, 0};          // rad/s
 float calAcc[3], calGyro[3], calGyroMin[3], calGyroMax[3];
 int calN = 0;
 unsigned long calStartMs = 0, imuLastUs = 0, imuRetryMs = 0;
 float imuPitch = NAN, imuRoll = NAN, imuYaw = NAN;   // degrees, for telemetry
+float imuAccelG[3] = {NAN, NAN, NAN};                // latest raw acceleration, car frame, in g
+unsigned long imuAccelMs = 0;
 
-// Same spot as before (after 3 zero slots, 2 now unused) so the saved IMU zero is kept
-const int  IMU_EEPROM_ADDR  = EEPROM_ADDR + 3 * sizeof(SavedZeros);
+const int  IMU_EEPROM_ADDR  = AXIS2_EEPROM_ADDR + sizeof(SavedZeros);
 const long IMU_EEPROM_MAGIC = 0x494D5530L;   // "IMU0"
 struct SavedImu { long magic; float q[4]; };
 
@@ -289,9 +336,15 @@ void loadImuZero() {
   SavedImu s;
   EEPROM.get(IMU_EEPROM_ADDR, s);
   bool ok = s.magic == IMU_EEPROM_MAGIC;
-  for (int i = 0; i < 4; i++) ok = ok && !isnan(s.q[i]);
+  float norm2 = 0;
+  for (int i = 0; i < 4; i++) {
+    ok = ok && isfinite(s.q[i]);
+    norm2 += s.q[i] * s.q[i];
+  }
+  ok = ok && norm2 > 0.25f && norm2 < 4.0f;
   if (ok) for (int i = 0; i < 4; i++) imuMount[i] = s.q[i];
   quatNormalize(imuMount);
+  imuZeroLoaded = ok;
 }
 
 void saveImuZero() {
@@ -322,7 +375,11 @@ bool imuStart() {
     out.print(F("# IMU found at 0x")); out.println(addr, HEX);
     break;
   }
-  if (!imu) { imuMode = IMU_OFF; return false; }
+  if (!imu) {
+    imuMode = IMU_OFF;
+    for (int i = 0; i < 3; i++) imuAccelG[i] = NAN;
+    return false;
+  }
   Wire1.setClock(400000);              // begin() may have changed it
   imuLastUs = micros();
   startImuCal(IMU_CAL_BOOT);
@@ -361,7 +418,7 @@ void finishImuCal() {
     for (int i = 0; i < 4; i++) imuMount[i] = (i == 0) ? imuQ[0] : -imuQ[i];   // undo today's tilt
     saveImuZero();
     imuYaw0 = 0;
-    out.println(F("# IMU zeroed: pitch, roll, yaw = 0"));
+    out.println(F("# IMU zero saved: pitch/roll persist; yaw zeroed for this session"));
   } else {
     float c[4];
     quatMul(imuQ, imuMount, c);
@@ -422,6 +479,8 @@ void updateImu() {
 
   float a[3], w[3];
   if (!imuRead(a, w)) return;
+  for (int i = 0; i < 3; i++) imuAccelG[i] = a[i];
+  imuAccelMs = nowMs;
   if (imuMode == IMU_CAL_BOOT || imuMode == IMU_CAL_ZERO) {
     for (int i = 0; i < 3; i++) {
       calAcc[i] += a[i];
@@ -439,10 +498,11 @@ void updateImu() {
 }
 
 void writeEscs() {
+  if (!armed) return;
   for (int i = 0; i < 2; i++) {
-    float pct = armed ? throttle[i] : 0;
-    int us = (int)(ESC_MIN_US + pct * (ESC_MAX_US - ESC_MIN_US) / 100.0 + 0.5);
-    escs[i].writeMicroseconds(constrain(us, ESC_MIN_US, ESC_MAX_US));
+    int us = (int)(ESC_MIN_US + throttle[i] * (ESC_MAX_US - ESC_MIN_US) / 100.0 + 0.5);
+    uint32_t duty = ((uint32_t)constrain(us, ESC_MIN_US, ESC_MAX_US) * 65535 + 10000) / 20000;
+    analogWrite(ESC_PINS[i], duty);
   }
 }
 
@@ -451,7 +511,12 @@ void disarm(const __FlashStringHelper *why) {
   bool wasArmed = armed;
   armed = false;
   for (int i = 0; i < 2; i++) { throttle[i] = 0; throttleTarget[i] = 0; }
-  writeEscs();
+  if (wasArmed) {
+    for (int i = 0; i < 2; i++) {
+      analogWrite(ESC_PINS[i], 0);
+      pinMode(ESC_PINS[i], INPUT);  // no PWM when disarmed
+    }
+  }
   if (wasArmed) { out.print(F("# DISARMED: ")); out.println(why); }
 }
 
@@ -477,7 +542,19 @@ void moveGimbals(float dtS) {
   writeGimbals();
 }
 
-// I2C bus check ("b"): list every device on the IMU bus
+void moveAxis2(float dtS) {
+  for (int i = 0; i < 2; i++) {
+    axis2Now[i] = glide(axis2Now[i], axis2Target[i], dtS, GIMBAL_SMOOTH_S, GIMBAL_SPEED_DEG_PER_S);
+  }
+  writeAxis2();
+}
+
+void moveSteering(float dtS) {
+  steerNow = glide(steerNow, steerTarget, dtS, STEER_SMOOTH_S, STEER_SPEED_DEG_PER_S);
+  writeSteering();
+}
+
+// I2C bus check ("b"): list devices on the IMU bus
 int readReg(TwoWire &bus, uint8_t addr, uint8_t reg) {
   bus.beginTransmission(addr);
   bus.write(reg);
@@ -527,33 +604,73 @@ void handleLine(char *line) {
       gimbalTarget[i]   = constrain(v[i],     -GIMBAL_LIMIT_DEG, GIMBAL_LIMIT_DEG);
       throttleTarget[i] = constrain(v[i + 2], 0, MAX_THROTTLE_PCT);
     }
+    char *end;
+    float steer = strtod(p, &end);                  // optional 5th number
+    if (end != p) {
+      steerTarget = constrain(steer, -STEER_LIMIT_DEG, STEER_LIMIT_DEG);
+      p = end;
+      for (int i = 0; i < 2; i++) {               // optional 6th and 7th numbers
+        float a = strtod(p, &end);
+        if (end == p) break;
+        axis2Target[i] = constrain(a, -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG);
+        p = end;
+      }
+    }
     lastCommandMs = millis();
   } else if (c == 'a') {
     if (throttleTarget[0] > 0 || throttleTarget[1] > 0) {
       out.println(F("# not armed: set throttle to 0 first"));
     } else {
+      analogWriteResolution(16);
+      for (int i = 0; i < 2; i++) analogWriteFrequency(ESC_PINS[i], 50);
       armed = true;
+      writeEscs();  // 1000 us only after explicit arm
       lastCommandMs = millis();
       out.println(F("# ARMED"));
     }
   } else if (c == 'x') {
     disarm(F("stop command"));
     out.println(F("# stopped"));
+  } else if (c == 'Z') {
+    if (armed) {
+      out.println(F("# disarm before saving servo zeros"));
+      return;
+    }
+    for (int i = 0; i < 2; i++) {
+      // Capture the pulse position currently commanded, including the mirror
+      // direction and any existing zero, without making the servo jump.
+      gimbalZero[i] = constrain(gimbalZero[i] + GIMBAL_DIR[i] * gimbalNow[i],
+                                -ZERO_LIMIT_DEG, ZERO_LIMIT_DEG);
+      gimbalNow[i] = 0;
+      gimbalTarget[i] = 0;
+    }
+    saveZeros();
+    writeGimbals();
+    out.println(F("# servo zeros saved at current commanded positions"));
+    printZeros();
   } else if (c == 'z') {
+    if (armed) {
+      out.println(F("# disarm before changing servo zeros"));
+      return;
+    }
     char *p = line + 1;
     char *end;
     long which = strtol(p, &end, 10);
     if (end == p) { printZeros(); return; }       // just "z"
     p = end;
     float deg = strtod(p, &end);
-    if (end == p || which < 1 || which > 2) {
-      out.println(F("# usage: z <1 or 2 gimbal> <degrees>"));
+    if (end == p || which < 1 || which > 6) {
+      out.println(F("# usage: z <1-2 gimbal, 3-4 steer, 5-6 axis 2> <degrees>"));
       return;
     }
     deg = constrain(deg, -ZERO_LIMIT_DEG, ZERO_LIMIT_DEG);
-    gimbalZero[which - 1] = deg;
+    if (which <= 2) gimbalZero[which - 1] = deg;
+    else if (which <= 4) steerZero[which - 3] = deg;
+    else                 axis2Zero[which - 5] = deg;
     saveZeros();
     writeGimbals();
+    writeAxis2();
+    writeSteering();
     printZeros();
   } else if (c == 'i') {
     if (armed) {
@@ -567,6 +684,10 @@ void handleLine(char *line) {
       out.println(F("# zeroing IMU: hold the car still for 1 s..."));
     }
   } else if (c == 'u') {
+    if (armed) {
+      out.println(F("# disarm before changing the IMU reference"));
+      return;
+    }
     // True zero: forget the saved zero, so pitch/roll are measured from real level (gravity).
     // Only right if the IMU board is mounted flat and square on the car.
     imuMount[0] = 1; imuMount[1] = imuMount[2] = imuMount[3] = 0;
@@ -576,7 +697,7 @@ void handleLine(char *line) {
   } else if (c == 'b') {
     scanI2C();
   } else if (c != '\0') {
-    out.println(F("# unknown command (s a x z i u b)"));
+    out.println(F("# unknown command (s a x z Z i u b)"));
   }
 }
 
@@ -611,11 +732,22 @@ void sendTelemetry() {
   out.print(armed ? throttle[0] : 0, 1); out.print(',');
   out.print(armed ? throttle[1] : 0, 1); out.print(',');
   out.print(armed ? 1 : 0);         out.print(',');
+  out.print(steerNow, 1);              out.print(',');
+  out.print(axis2Now[0], 1);           out.print(',');
+  out.print(axis2Now[1], 1);           out.print(',');
   bool ok = imuMode == IMU_RUN || imuMode == IMU_CAL_ZERO;
   if (ok) {
     out.print(imuPitch, 1); out.print(',');
     out.print(imuRoll, 1);  out.print(',');
-    out.println(imuYaw, 1);
+    out.print(imuYaw, 1);
+  } else {
+    out.print(F("nan,nan,nan"));
+  }
+  out.print(',');
+  if (imu && millis() - imuAccelMs < 250) {
+    out.print(imuAccelG[0], 3); out.print(',');
+    out.print(imuAccelG[1], 3); out.print(',');
+    out.println(imuAccelG[2], 3);
   } else {
     out.println(F("nan,nan,nan"));
   }
@@ -628,19 +760,18 @@ void setup() {
   PI_SERIAL.begin(BAUD);
   PI_SERIAL.addMemoryForWrite(piTxBuf, sizeof(piTxBuf));
 
-  // Props off first
-  for (int i = 0; i < 2; i++) escs[i].attach(ESC_PINS[i], ESC_MIN_US, ESC_MAX_US);
-  writeEscs();
+  // ESC signals stay off until an explicit arm command.
+  for (int i = 0; i < 2; i++) pinMode(ESC_PINS[i], INPUT);
 
-  // Gimbals: start right at their saved zero
   loadZeros();
   for (int i = 0; i < 2; i++) gimbals[i].attach(GIMBAL_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
   writeGimbals();
-
   Wire1.begin();                       // bus 1: IMU
   Wire1.setClock(400000);
 
   loadImuZero();
+  out.println(imuZeroLoaded ? F("# saved IMU pitch/roll reference loaded")
+                            : F("# IMU using real-level pitch/roll reference"));
   if (!imuStart()) out.println(F("# no IMU found (check SDA1 17, SCL1 16, 3.3V, GND); still looking"));
   imuRetryMs = millis();
 
@@ -664,6 +795,8 @@ void loop() {
   rampThrottle(dtS);
   writeEscs();
   moveGimbals(dtS);
+  moveAxis2(dtS);
+  moveSteering(dtS);
   updateImu();
 
   if (now - lastTelemetryMs >= TELEMETRY_MS) {

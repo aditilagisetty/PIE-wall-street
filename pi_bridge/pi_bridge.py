@@ -4,7 +4,7 @@ Pi Bridge: runs on the Raspberry Pi Zero 2 W on the car.
 Passes text lines between rig_control.py on the laptop (over Wi-Fi) and the
 Teensy (over UART). The Teensy runs test_rig.ino and reads the Pi on Serial2.
 
-    laptop rig_control.py  --Wi-Fi TCP-->  pi_bridge.py  --UART-->  Teensy
+    laptop rig_control.py  --SSH tunnel--> pi_bridge.py --UART--> Teensy
                            <--telemetry--                <--------
 
 Wiring (see wiring/wallstreet_wiring.kicad_sch):
@@ -33,8 +33,8 @@ Safety:
       bridge sends STOP (x) to the Teensy right away.
     - Even if this bridge hangs, the Teensy stops the props by itself after
       0.5 s without commands.
-    - Anyone on the same Wi-Fi network can connect to this port. Use it on a
-      network you trust.
+    - The TCP listener is bound to Pi loopback; connect through the SSH tunnel
+      started by test_rig/run_control.sh.
 
 Pi commands (handled here, not sent to the Teensy):
     !shutdown   stop the props, then power the Pi off safely
@@ -52,6 +52,7 @@ import serial
 UART_PORT = "/dev/serial0"     # the Pi's GPIO14/15 UART
 BAUD = 115200                  # same as test_rig.ino
 TCP_PORT = 8765                # same as PI_PORT in rig_control.py
+TCP_BIND = "127.0.0.1"         # SSH tunnel only
 
 
 class Bridge:
@@ -131,7 +132,7 @@ class Bridge:
         threading.Thread(target=self.uart_to_client, daemon=True).start()
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind(("0.0.0.0", self.tcp_port))
+        srv.bind((TCP_BIND, self.tcp_port))
         srv.listen(1)
         print(f"pi_bridge: {self.uart.port} @ {self.uart.baudrate} <-> TCP port {self.tcp_port}",
               flush=True)
