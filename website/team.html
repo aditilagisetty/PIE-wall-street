@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wall Street | Team</title>
+  <meta name="description" content="The Wall Street team and project resources: source code, CAD and schematics.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="team">
+
+<!-- Headshots: save as media/team/<first-name>.jpg (square crops look best). -->
+
+<header class="site-head" id="site-head"></header>
+
+<div class="page-title">
+  <div class="wrap">
+    <div class="crumbs"><a href="index.html">Home</a> / Team</div>
+    <h1>Meet the Team</h1>
+    <p class="lede">Five Olin students in Principles of Integrated Engineering, Fall 2026.</p>
+  </div>
+</div>
+
+<main>
+
+<section id="team">
+  <div class="wrap">
+    <figure class="media" data-ph="Team photo: save as media/team.jpg" style="margin-bottom: 32px;">
+      <img src="media/team.jpg" alt="The Wall Street team with the car" onerror="this.parentElement.classList.add('missing')">
+    </figure>
+    <div class="team">
+      <div class="card person"><div class="avatar"><img src="media/team/pia.jpg" alt="Pia Swarup" onerror="this.replaceWith('PS')"></div><b>Pia Swarup</b><span class="role">Systems integrator &amp; project manager</span><p>Chassis v1, wheel design, gimbal v4 servo mount, thrust and weight hand calculations.</p></div>
+      <div class="card person"><div class="avatar"><img src="media/team/rishika.jpg" alt="Rishika Bajaj" onerror="this.replaceWith('RB')"></div><b>Rishika Bajaj</b><span class="role">Head of mechanical</span><p>Gimbal v3, extended chassis and wheel mounting, battery, IMU and IR sensor mounts.</p></div>
+      <div class="card person"><div class="avatar"><img src="media/team/aditi.jpg" alt="Aditi Lagisetty" onerror="this.replaceWith('AL')"></div><b>Aditi Lagisetty</b><span class="role">Head of electrical &amp; software</span><p>Firmware, laptop controller, Pi bridge, wiring schematic and harness, thrust testing.</p></div>
+      <div class="card person"><div class="avatar"><img src="media/team/trevor.jpg" alt="Trevor McDonald" onerror="this.replaceWith('TM')"></div><b>Trevor McDonald</b><span class="role">Mechanical design</span><p>Steering knuckles and linkage, lightweight wheels, wall-flip dynamics, gimbal v3.</p></div>
+      <div class="card person"><div class="avatar"><img src="media/team/prem.jpg" alt="Prem Sethumadhavan" onerror="this.replaceWith('PS')"></div><b>Prem Sethumadhavan</b><span class="role">Mechanical design</span><p>Gimbal v4 second axis, chassis v1, servo and electronics selection.</p></div>
+    </div>
+    <p class="small muted" style="margin-top: 14px;"><span class="todo">check that each person's role and contributions are right</span></p>
+  </div>
+</section>
+
+<section id="resources" class="tint">
+  <div class="wrap">
+    <span class="sec-num">Resources</span>
+    <h2>More resources</h2>
+    <div class="link-cards" style="margin-top: 24px;">
+      <a href="https://github.com/aditilagisetty/PIE-wall-street"><span class="n">Code</span><b>GitHub repository</b><span>Firmware, laptop controller, Pi bridge, schematic and wiring files.</span><span class="go">Open on GitHub ↗</span></a>
+      <a href="https://cad.onshape.com/documents/d01300b0be400caf5ba0e453/w/da5e24c2c47a5487e094c22f/e/36a114b08eb672235acaaba4"><span class="n">CAD</span><b>Onshape document</b><span>The full mechanical assembly. <span class="todo">make the document public</span></span><span class="go">Open in Onshape ↗</span></a>
+      <a href="media/wallstreet_wiring.pdf"><span class="n">Electrical</span><b>Wiring schematic</b><span>KiCad schematic, revision F, as a PDF.</span><span class="go">Open PDF ↗</span></a>
+      <a href="#resources"><span class="n">Reviews</span><b>Design review slides</b><span><span class="todo">link to our design review folder or slides, then point this card's href at it</span></span><span class="go">Open ↗</span></a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot" id="site-foot"></footer>
+<script src="js/nav.js"></script>
+</body>
+</html>

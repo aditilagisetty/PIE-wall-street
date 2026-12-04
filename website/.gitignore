@@ -1,0 +1,3 @@
+# Raw Onshape exports (large). The site loads the slimmed files in media/model/parts/ instead.
+media/model/Full_Assembly*/
+media/model/Motor_3115.glb
