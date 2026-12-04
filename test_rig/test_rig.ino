@@ -31,6 +31,7 @@
  *                   gimbal 1 axis 2, gimbal 2 axis 2
  *                   (the last 3 are optional; leave them off and they stay put)
  *   a               arm the props (throttle must be 0)
+ *   v               servo-only lock for this boot; disarm and refuse ESC arm
  *   x               STOP
  *   z 1 3.5         make 3.5 deg (from servo middle) gimbal 1's new zero
  *   z 2 -2          make -2 deg gimbal 2's new zero
@@ -88,7 +89,7 @@ const float ZERO_LIMIT_DEG = 150.0;
 const int GIMBAL_DIR[2] = {1, -1};
 
 // Max tilt from zero
-const float GIMBAL_LIMIT_DEG = 150.0;   // servo can only do 300 deg total (+-150)
+const float GIMBAL_LIMIT_DEG = 270.0;   // relative to saved zero; pulse still limited to 500-2500 us
 
 // Smoothing: how fast the gimbals glide to a new angle.
 // SMOOTH_S = how soft the start/stop is (bigger = softer, slower)
@@ -172,6 +173,7 @@ float gimbalNow[2]      = {0, 0};      // gimbal angle right now (gliding to tar
 float throttleTarget[2] = {0, 0};      // throttle asked for
 float throttle[2]       = {0, 0};      // throttle right now (ramping up to target)
 bool armed = false;
+bool servoOnlyMode = false;              // set by v; reset only on Teensy reboot
 unsigned long lastCommandMs = 0;
 unsigned long lastLoopMs = 0;
 unsigned long lastTelemetryMs = 0;
@@ -300,6 +302,8 @@ float calAcc[3], calGyro[3], calGyroMin[3], calGyroMax[3];
 int calN = 0;
 unsigned long calStartMs = 0, imuLastUs = 0, imuRetryMs = 0;
 float imuPitch = NAN, imuRoll = NAN, imuYaw = NAN;   // degrees, for telemetry
+float imuPitchRateDps = NAN;                        // fused pitch derivative, deg/s
+float imuPreviousPitch = NAN;
 float imuAccelG[3] = {NAN, NAN, NAN};                // latest raw acceleration, car frame, in g
 unsigned long imuAccelMs = 0;
 
@@ -495,6 +499,18 @@ void updateImu() {
   for (int i = 0; i < 3; i++) w[i] -= gyroBias[i];
   mahony(a, w, dt);
   computeAngles();
+  // Differentiate the full-precision fused pitch at the 400 Hz IMU rate.
+  // This uses the same mounting/zero convention as the transmitted pitch.
+  // A short low-pass filter removes correction jitter without adding a
+  // separate dynamic state to the chassis controller.
+  if (isfinite(imuPreviousPitch) && isfinite(imuPitch) && dt > 0 && dt < 0.02f) {
+    float instantDps = (imuPitch - imuPreviousPitch) / dt;
+    imuPitchRateDps = isfinite(imuPitchRateDps)
+        ? 0.15f * instantDps + 0.85f * imuPitchRateDps : instantDps;
+  } else {
+    imuPitchRateDps = NAN;
+  }
+  imuPreviousPitch = imuPitch;
 }
 
 void writeEscs() {
@@ -598,10 +614,22 @@ void handleLine(char *line) {
       char *end;
       v[k] = strtod(p, &end);
       if (end == p) { out.println(F("# usage: s <gimbal1> <gimbal2> <throttle1> <throttle2>")); return; }
+      if (!isfinite(v[k])) { out.println(F("# rejected non-finite servo/throttle command")); return; }
       p = end;
     }
+    if (servoOnlyMode && (v[2] != 0 || v[3] != 0)) {
+      out.println(F("# servo-only mode: throttle must remain zero"));
+      return;
+    }
     for (int i = 0; i < 2; i++) {
-      gimbalTarget[i]   = constrain(v[i],     -GIMBAL_LIMIT_DEG, GIMBAL_LIMIT_DEG);
+      if (fabsf(v[i]) > GIMBAL_LIMIT_DEG ||
+          fabsf(gimbalZero[i] + GIMBAL_DIR[i] * v[i]) > ZERO_LIMIT_DEG) {
+        out.println(F("# rejected servo command: beyond calibrated zero or 500-2500 us pulse range"));
+        return;
+      }
+    }
+    for (int i = 0; i < 2; i++) {
+      gimbalTarget[i]   = v[i];
       throttleTarget[i] = constrain(v[i + 2], 0, MAX_THROTTLE_PCT);
     }
     char *end;
@@ -618,7 +646,9 @@ void handleLine(char *line) {
     }
     lastCommandMs = millis();
   } else if (c == 'a') {
-    if (throttleTarget[0] > 0 || throttleTarget[1] > 0) {
+    if (servoOnlyMode) {
+      out.println(F("# servo-only mode: ESC arm refused until reboot"));
+    } else if (throttleTarget[0] > 0 || throttleTarget[1] > 0) {
       out.println(F("# not armed: set throttle to 0 first"));
     } else {
       analogWriteResolution(16);
@@ -631,6 +661,10 @@ void handleLine(char *line) {
   } else if (c == 'x') {
     disarm(F("stop command"));
     out.println(F("# stopped"));
+  } else if (c == 'v') {
+    disarm(F("servo-only mode"));
+    servoOnlyMode = true;
+    out.println(F("# servo-only mode active: ESC arm refused until reboot"));
   } else if (c == 'Z') {
     if (armed) {
       out.println(F("# disarm before saving servo zeros"));
@@ -697,7 +731,7 @@ void handleLine(char *line) {
   } else if (c == 'b') {
     scanI2C();
   } else if (c != '\0') {
-    out.println(F("# unknown command (s a x z Z i u b)"));
+    out.println(F("# unknown command (s a x v z Z i u b)"));
   }
 }
 
@@ -747,10 +781,12 @@ void sendTelemetry() {
   if (imu && millis() - imuAccelMs < 250) {
     out.print(imuAccelG[0], 3); out.print(',');
     out.print(imuAccelG[1], 3); out.print(',');
-    out.println(imuAccelG[2], 3);
+    out.print(imuAccelG[2], 3);
   } else {
-    out.println(F("nan,nan,nan"));
+    out.print(F("nan,nan,nan"));
   }
+  out.print(',');
+  out.println(ok ? imuPitchRateDps : NAN, 3);
 }
 
 // ---------- Main ----------

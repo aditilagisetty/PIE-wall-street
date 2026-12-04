@@ -22,6 +22,15 @@ command stream stops PWM and returns the pins to inputs. The command range is
 1000–2000 µs. Motor RPM, thrust, and current in `rig_control.py` are estimates,
 not live measurements.
 
+The `v` command enters servo-only mode for the current boot. It disarms the ESCs,
+rejects `a` and rejects nonzero throttle in `s` commands until the Teensy is
+rebooted. Servo commands may be up to ±270° relative to their saved software
+zeros, but a command is rejected if its resulting pulse would leave the
+500–2500 µs range. This permits a 180° move after capturing an up-facing zero
+near one end of the servo's physical travel. The `Z` command captures the two
+current commanded gimbal poses as EEPROM zeros without a pulse jump; it does
+not measure a hand-moved unpowered shaft position.
+
 For control through the Pi Zero's UART bridge over SSH, run `wallstreet`.
 It starts a localhost tunnel and connects the dashboard automatically.
 For direct laptop USB control, run `wallstreet-usb` instead; it automatically

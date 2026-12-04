@@ -1,4 +1,9 @@
 build/
+experiments/
+vertigo/calibration.json
+vertigo/servo_pulses.json
+vertigo/imu_reference.json
+.venv/
 
 # Python
 __pycache__/
