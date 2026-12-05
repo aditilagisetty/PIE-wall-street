@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wall Street | Electrical</title>
+  <meta name="description" content="Electrical design of Wall Street: 6S power system, Teensy 4.0 and Pi Zero 2 W control, schematic, pin map and wiring layout.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="electrical">
+
+<header class="site-head" id="site-head"></header>
+
+<div class="page-title">
+  <div class="wrap">
+    <div class="crumbs"><a href="index.html">Home</a> / Subsystems / Electrical</div>
+    <h1>Electrical Design</h1>
+    <p class="lede">A 6S LiPo powers two 80A ESCs for the props and a single 5.1 V buck converter for everything else. A Teensy 4.0 generates the PWM signals for the ESCs and servos, and a Raspberry Pi Zero 2 W gives it a Wi-Fi link to the laptop.</p>
+    <nav class="subnav" aria-label="On this page">
+      <a href="#schematic">Schematic</a><a href="#power">Power</a><a href="#control">Control</a><a href="#harness">Wiring</a><a href="#evolution">Evolution</a>
+    </nav>
+  </div>
+</div>
+
+<main>
+
+<section id="schematic">
+  <div class="wrap">
+    <span class="sec-num">01 · Schematic</span>
+    <h2>Schematic</h2>
+    <p>Drawn in KiCad 9 (revision F), before the gimbals went to a single axis, so it still shows the two second-axis servos. <span class="todo">update the schematic or confirm pins 6–7 are disconnected</span> Click the image for the full-resolution PDF. The source files are in the <a href="https://github.com/aditilagisetty/PIE-wall-street/tree/main/wiring">wiring folder</a> of our repository.</p>
+    <a href="media/wallstreet_wiring.pdf">
+      <figure class="media">
+        <img src="media/schematic.png" alt="Full KiCad wiring schematic of Wall Street: battery, kill switch, XT90 splitter, two ESCs and motors, LM2596 buck, Teensy 4.0, Pi Zero 2 W, six servos, IMU and two ToF sensors">
+      </figure>
+    </a>
+  </div>
+</section>
+
+<section id="power" class="tint">
+  <div class="wrap">
+    <span class="sec-num">02 · Power</span>
+    <h2>Power system</h2>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <h3 style="margin-top: 0;">High-current path</h3>
+        <p>The battery's positive lead goes through a DC-rated kill switch, then into an XT90 three-way <em>parallel</em> splitter. Two legs feed the ESCs and the third feeds the buck converter through a short XT90 pigtail. The splitter's input leg carries both motors' current, so it uses 10 AWG wire. The ESCs drive the motors with three-phase AC.</p>
+        <h3>5 V path</h3>
+        <p>An LM2596 buck module, set to 5.1 V with a meter <em>before</em> anything is connected, is the only 5 V supply. Two separate wires leave its output: one to the Teensy's VIN and the Pi, one to the servo power board. The servos never draw power through the Teensy; it only sends their signals over a common ground.</p>
+        <p>The ESCs' built-in 5 V outputs (BEC) are left unconnected and taped off, so two supplies never fight over the same rail.</p>
+      </div>
+      <div>
+        <h3 style="margin-top: 0;">Power budget</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Load</th><th>Rail</th><th class="num">Current</th></tr></thead>
+            <tbody>
+              <tr><td>2 prop motors at the 40% cap</td><td>22.2 V</td><td class="num">≈ 7.9 A each</td></tr>
+              <tr><td>2 prop motors at full throttle</td><td>22.2 V</td><td class="num">≈ 64 A each</td></tr>
+              <tr><td>Teensy 4.0</td><td>5.1 V</td><td class="num">≈ 0.1 A</td></tr>
+              <tr><td>Pi Zero 2 W with Wi-Fi</td><td>5.1 V</td><td class="num">≈ 0.3–0.5 A</td></tr>
+              <tr><td>4 servos (2 gimbal, 2 steering)</td><td>5.1 V</td><td class="num">bursty; share the rest</td></tr>
+              <tr><td>Buck converter limit</td><td>5.1 V</td><td class="num">≈ 3 A total</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small muted" style="margin-top: 8px;">Motor currents are from T-Motor's published data; board currents are typical values. Not measured on the car.</p>
+        <h4>Battery life</h4>
+        <p>The 6S 4500 mAh pack stores about 100 Wh. At the throttle cap the props draw about 16 A (≈ 350 W), so a full pack gives roughly 17 minutes of continuous thrust, or about 13 minutes if we stop at 80% discharge to protect the LiPo. In practice the props only run in short bursts.</p>
+      </div>
+    </div>
+
+    <h3>Protection and design rules</h3>
+    <div class="grid-2">
+      <ul class="clean">
+        <li><b>Kill switch</b> rated for 48 V DC and at least 30 A. A full 6S pack is 25.2 V, and our 40% software throttle cap keeps the pack current (≈ 16 A) well inside the switch rating.</li>
+        <li><b>Input capacitors</b> at the buck's input (100 µF and 100 nF) are rated 50 V for the same reason. Output capacitors (220 µF and 100 nF) sit right at the buck's output terminals.</li>
+        <li><b>Servo bulk capacitors</b> (1000 µF and 100 nF) sit on the servo power board, not at the buck. They supply the servos' current spikes and stopped the servos twitching.</li>
+        <li><b>Optional fuse:</b> a 60 A fuse in the positive lead right after the battery.</li>
+      </ul>
+      <ul class="clean">
+        <li><b>3.3 V logic only.</b> Teensy 4.0 pins are not 5 V tolerant. The Pi's UART is also 3.3 V, so the two connect directly with no level shifter.</li>
+        <li><b>Sensors run from the Teensy's 3.3 V pin</b>, so the I2C bus stays at 3.3 V.</li>
+        <li><b>USB and VIN:</b> if the Teensy's USB is plugged in while VIN is powered, cut the VIN–VUSB pad on the Teensy first.</li>
+        <li><b>One ground.</b> Every ground in the system is the same net.</li>
+        <li><b>If the Teensy or Pi resets</b> when the servos strain, or the buck gets hot, add a second LM2596 just for the servos.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="control">
+  <div class="wrap">
+    <span class="sec-num">03 · Control</span>
+    <h2>Control electronics</h2>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <p>The <b>Teensy 4.0</b> generates the PWM signals (two ESCs at 1000–2000 µs, two gimbal and two steering servos at 500–2500 µs), handles arming, smoothing and the watchdog, and stores each servo's zero position in EEPROM. We picked it for its speed, small size and number of hardware serial ports.</p>
+        <p>The <b>Raspberry Pi Zero 2 W</b> does one job: pass text between the laptop (Wi-Fi) and the Teensy (UART on Serial3, 115200 baud). Keeping Wi-Fi off the Teensy means a network hiccup can't stall the control loop.</p>
+        <p>An <b>ICM-45686 IMU</b> and two <b>VL53L1X time-of-flight sensors</b> share the I2C bus through a small perfboard junction. Both ToF sensors ship with the same address, so the plan is for the Teensy to hold one in reset (XSHUT low) at startup, re-address the other, then release it. They're wired for the autonomous wall approach but not yet used by the firmware.</p>
+      </div>
+      <div>
+        <h3 style="margin-top: 0;">Teensy pin map</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Pin</th><th>Net</th><th>Goes to</th></tr></thead>
+            <tbody>
+              <tr><td>2</td><td><code>ESC1_SIG</code></td><td>ESC 1 signal</td></tr>
+              <tr><td>3</td><td><code>ESC2_SIG</code></td><td>ESC 2 signal</td></tr>
+              <tr><td>4</td><td><code>SERVO1_SIG</code></td><td>Gimbal 1, main axis</td></tr>
+              <tr><td>5</td><td><code>SERVO2_SIG</code></td><td>Gimbal 2, main axis</td></tr>
+              <tr><td>6</td><td><code>SERVO3_SIG</code></td><td>Unused: was gimbal 1 second axis</td></tr>
+              <tr><td>7</td><td><code>SERVO4_SIG</code></td><td>Unused: was gimbal 2 second axis</td></tr>
+              <tr><td>8</td><td><code>STEER1_SIG</code></td><td>Front wheel 1 steering servo</td></tr>
+              <tr><td>9</td><td><code>STEER2_SIG</code></td><td>Front wheel 2 steering servo</td></tr>
+              <tr><td>13</td><td>LED</td><td>Built-in LED (demo countdown, props-on)</td></tr>
+              <tr><td>14 (TX3)</td><td><code>UART_TX3</code></td><td>Pi pin 10 (GPIO15 RXD)</td></tr>
+              <tr><td>15 (RX3)</td><td><code>UART_RX3</code></td><td>Pi pin 8 (GPIO14 TXD)</td></tr>
+              <tr><td>18 / 19</td><td><code>I2C_SDA / SCL</code></td><td>IMU, ToF 1, ToF 2 via junction</td></tr>
+              <tr><td>20 / 21</td><td><code>IR1/IR2_XSHUT</code></td><td>ToF sensor enable lines</td></tr>
+              <tr><td>VIN</td><td><code>+5V</code></td><td>Buck output</td></tr>
+              <tr><td>3.3V</td><td><code>+3V3</code></td><td>Sensor power</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="harness" class="tint">
+  <div class="wrap">
+    <span class="sec-num">04 · Wiring</span>
+    <h2>Wiring layout and harness</h2>
+    <p>Before cutting any wire we laid out every part to scale on the chassis and routed each run, with lengths and gauges, in a script-generated drawing (see the <a href="mechanical.html#layout">mechanical page</a>). A draw.io harness diagram tags every wire W1–W21 to match the schematic.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Run</th><th>Gauge</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Battery → kill switch → splitter input</td><td>10–12 AWG</td><td>Carries both motors' current</td></tr>
+          <tr><td>Splitter → each ESC</td><td>12 AWG</td><td>One motor's current</td></tr>
+          <tr><td>ESC → motor phases (×3 each)</td><td>14–16 AWG</td><td>Short runs, kept beside the ducts</td></tr>
+          <tr><td>Buck → servo power board</td><td>18 AWG</td><td>All the servos' current</td></tr>
+          <tr><td>Buck → Teensy VIN, Pi 5 V</td><td>20–22 AWG</td><td>Under 1 A</td></tr>
+          <tr><td>Servo board → each servo</td><td>20 AWG</td><td>Servo power</td></tr>
+          <tr><td>Teensy signals, UART, I2C</td><td>24–26 AWG</td><td>Signals only</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure class="media" data-ph="media/harness.png: export of wiring/harness/wallstreet_harness.drawio (draw.io: File > Export as > PNG)" style="margin-top: 24px;">
+      <img src="media/harness.png" alt="Wiring harness diagram with wire tags W1 to W21" onerror="this.parentElement.classList.add('missing')">
+      <figcaption>Harness diagram.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="evolution">
+  <div class="wrap">
+    <span class="sec-num">05 · Evolution</span>
+    <h2>How the electronics evolved</h2>
+    <ol class="timeline">
+      <li><span class="when">October</span><b>Arduino Nano + L298N.</b> The first gimbal used a hobby servo and an N20 gearmotor with an encoder, driven by an L298N H-bridge. Thrust tests ran on a 24 V bench supply and 30 A ESCs.</li>
+      <li><span class="when">Early November</span><b>Teensy 4.0, goBILDA servos, 80A ESCs.</b> The gearmotor and H-bridge went away when the gimbal moved to position servos. Bigger motors needed bigger ESCs and a 6S battery.</li>
+      <li><span class="when">Mid November</span><b>Full schematic and harness.</b> Steering servos, the second gimbal axis, the IMU and the ToF sensors were added, and the whole system was drawn in KiCad before wiring.</li>
+      <li><span class="when">Late November</span><b>Wireless.</b> A Pi Zero 2 W on the car's UART replaced the USB tether.</li>
+    </ol>
+    <p>Everything is currently on modules and perfboard. A custom PCB was our electrical stretch goal; it would combine the buck converter, servo power board, I2C junction and Teensy socket into one board and remove most of the loose wiring.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap pager">
+    <a href="mechanical.html">← Mechanical design</a>
+    <a href="software.html">Software and firmware →</a>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot" id="site-foot"></footer>
+<script src="js/nav.js"></script>
+</body>
+</html>

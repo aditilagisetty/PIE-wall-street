@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wall Street | Design Process</title>
+  <meta name="description" content="How Wall Street was designed: ideation, three sprints, and the challenges and trade-offs in each subsystem.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="design">
+
+<!-- Anything highlighted yellow (class="todo") still needs our input. -->
+
+<header class="site-head" id="site-head"></header>
+
+<div class="page-title">
+  <div class="wrap">
+    <div class="crumbs"><a href="index.html">Home</a> / <a href="project.html">Project</a> / Design process</div>
+    <h1>Design Process</h1>
+    <p class="lede">We picked a project that was hard on purpose. Most of the semester went into finding a motor and prop pair that could make enough thrust without burning out, then building a gimbal and chassis light enough for that thrust to matter.</p>
+    <nav class="subnav" aria-label="On this page">
+      <a href="#ideation">Ideation</a><a href="#sprints">Sprint progression</a><a href="#tradeoffs">Challenges and trade-offs</a>
+    </nav>
+  </div>
+</div>
+
+<main>
+
+<section id="ideation">
+  <div class="wrap">
+    <span class="sec-num">01 · Ideation</span>
+    <h2>Choosing the project</h2>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <p>We brainstormed a juggling arm, a laundry folder, a maglev wall robot, a ballbot and more. We chose a propeller-driven wall climber inspired by Disney Research and ETH Zürich's VertiGo, because it hit every team member's learning goals: mechanical design, embedded control and dynamics.</p>
+        <p><span class="todo">a sentence or two on how we narrowed the list down (criteria, voting, scope)</span></p>
+      </div>
+      <figure class="media tall" data-ph="media/ideation.jpg: brainstorm board or early sketches">
+        <img src="media/ideation.jpg" alt="Early brainstorm sketches" onerror="this.parentElement.classList.add('missing')">
+        <figcaption>Early brainstorming.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="sprints" class="tint">
+  <div class="wrap">
+    <span class="sec-num">02 · Sprint progression</span>
+    <h2>Three sprints</h2>
+    <p class="lede">What each sprint set out to do, what we built, and what we learned.</p>
+    <div class="sprints" style="margin-top: 28px;">
+      <div class="card sprint">
+        <span class="when">Sprint 1 · Late October</span>
+        <h4>Thrust tests and the first gimbal</h4>
+        <p><b>Goal:</b> <span class="todo">sprint goal</span></p>
+        <p><b>Built:</b> <span class="todo">what we built (hint: first motor tests, two-axis gimbal with a servo and an N20 gearmotor on an Arduino Nano)</span></p>
+        <p><b>Learned:</b> <span class="todo">biggest lesson (hint: big props need low-KV motors)</span></p>
+      </div>
+      <div class="card sprint">
+        <span class="when">Sprint 2 · Nov 10–13</span>
+        <h4>First integrated test rig</h4>
+        <p><b>Goal:</b> <span class="todo">sprint goal</span></p>
+        <p><b>Built:</b> <span class="todo">what we built (hint: Teensy 4.0, goBILDA servos, test-rig firmware and laptop controller, stand-alone demo drive)</span></p>
+        <p><b>Learned:</b> <span class="todo">biggest lesson</span></p>
+      </div>
+      <div class="card sprint">
+        <span class="when">Sprint 3 · Late November</span>
+        <h4>Integration and the wall transition</h4>
+        <p><b>Goal:</b> <span class="todo">sprint goal</span></p>
+        <p><b>Built:</b> <span class="todo">what we built (hint: steering, chassis v2, gimbal v4, full wiring, Wi-Fi through the Pi, flip math)</span></p>
+        <p><b>Learned:</b> <span class="todo">biggest lesson</span></p>
+      </div>
+    </div>
+    <figure class="media" data-ph="media/sprint-progression.jpg: photos of the car at the end of each sprint, side by side" style="margin-top: 28px;">
+      <img src="media/sprint-progression.jpg" alt="The car at the end of each sprint" onerror="this.parentElement.classList.add('missing')">
+      <figcaption>Sprint 1 → Sprint 3.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="tradeoffs">
+  <div class="wrap">
+    <span class="sec-num">03 · Challenges and trade-offs</span>
+    <h2>Key decisions</h2>
+    <p class="lede">The choices that shaped the car, grouped by subsystem.</p>
+
+    <div class="tabs-h"><span class="pill">Mechanical</span></div>
+    <div class="grid-3">
+      <div class="card decision">
+        <h4>Motors: V3115 900KV on 6S</h4>
+        <p class="chose">Chose a mid-size, low-KV drone motor with a big prop.</p>
+        <p>Our first motor (a 1400KV Flash Hobby Arthur) made about 950 g of thrust on a 3.75-inch prop but overheated and burned the prop hub. On a 9-inch prop it drew too much current and died. The lesson: big props need low-KV motors. The V3115 has published test data, so we could plan currents ahead of time instead of finding the limit by burning parts.</p>
+        <dl><dt>Rejected</dt><dd>Free ODrive M8325s gimbal motors: heavy and too low-KV to spin a prop fast enough.</dd>
+        <dt>Cost</dt><dd>$159.55 for the pair including shipping, our biggest line item.</dd></dl>
+      </div>
+      <div class="card decision">
+        <h4>Gimbal: servos instead of a DC motor and encoder</h4>
+        <p class="chose">Switched the gimbal axes to position servos.</p>
+        <p>The first gimbal's inner axis used an N20 gearmotor with a magnetic encoder. The encoder only counts relative motion, so the axis had to start level every time, and it needed its own driver and control loop. goBILDA servos hold an angle on their own from a single PWM wire, which made wiring and firmware much simpler.</p>
+        <dl><dt>Considered</dt><dd>Dynamixel XL330 smart servos ($43 each) report their real angle, but the cost added up fast for four axes.</dd></dl>
+      </div>
+      <div class="card decision">
+        <h4>Gimbal: back to one axis</h4>
+        <p class="chose">The final car tilts each prop about a single axis.</p>
+        <p>Gimbal v4 had two servo axes per prop. The final design keeps only the main tilt axis across the car, with the prop, motor and inner bar fixed to the ring. <span class="todo">why: weight, complexity, prop clearance, control?</span></p>
+      </div>
+      <div class="card decision">
+        <h4>Steering: linkage instead of rack and pinion</h4>
+        <p class="chose">Two servos and a linkage turn the front wheels.</p>
+        <p>We modeled a rack and pinion, but it didn't save any weight over a linkage and added parts. The firmware mirrors one servo so a single steering angle turns both wheels the same way.</p>
+      </div>
+    </div>
+
+    <div class="tabs-h"><span class="pill">Electrical</span></div>
+    <div class="grid-2">
+      <div class="card decision">
+        <h4>ESCs: DYS 80A instead of T-Motor C80A</h4>
+        <p class="chose">Saved about $98 by switching brands.</p>
+        <p>Our first BOM had T-Motor C80A ESCs at $88 each. The DYS 80A 2–6S ESCs cost $38.80 each and handle the same current. The trade-off is weight: they're noticeably heavier, which costs us thrust margin on the wall.</p>
+        <dl><dt>With more budget</dt><dd>A lighter ESC, or one 4-in-1 drone ESC to save wiring weight.</dd></dl>
+      </div>
+      <div class="card decision">
+        <h4>Power: one buck converter for all 5 V loads</h4>
+        <p class="chose">A single LM2596 at 5.1 V powers the Teensy, the Pi and all the servos.</p>
+        <p>One converter keeps the wiring and weight down, and the ESCs' built-in 5 V outputs stay disconnected to avoid fighting supplies. The limit is about 3 A total. If servo current spikes ever reset the Teensy or Pi, the fix is a second buck just for the servos.</p>
+      </div>
+    </div>
+
+    <div class="tabs-h"><span class="pill">Software / firmware</span></div>
+    <div class="grid-2">
+      <div class="card decision">
+        <h4>Controller: Teensy 4.0 + Pi Zero 2 W</h4>
+        <p class="chose">Real-time control on a microcontroller, Wi-Fi on a separate board.</p>
+        <p>We started on an Arduino Uno R4 and then a Nano. The Teensy 4.0 is fast and small and has plenty of hardware serial ports. Putting Wi-Fi on a Pi means a dropped connection can't stall the control loop: the Teensy cuts the props by itself if commands stop for 0.5 s.</p>
+        <dl><dt>Considered</dt><dd>Arduino Nano ESP32 (Wi-Fi built in, $12.81) as a single board.</dd></dl>
+      </div>
+      <div class="card decision">
+        <h4>Throttle capped at 40% in software</h4>
+        <p class="chose">Traded thrust headroom for safety and current limits.</p>
+        <p>At full throttle each motor draws about 64 A, far beyond our 30 A kill switch. Capping throttle at 40% keeps the pack current around 16 A while still giving about 1 kg of thrust per motor.</p>
+      </div>
+    </div>
+
+    <div class="tabs-h"><span class="pill">Overall</span></div>
+    <div class="callout" style="margin-top: 0;">
+      <p><b>Paths we didn't take (and when you might).</b> With more time or money we'd look at a carbon-fiber chassis (we priced 12 mm tube), a double-wishbone suspension so all four wheels stay planted, smart servos with position feedback, a custom PCB in place of perfboard and loose modules, and a learned controller for the thrust vectoring. We started an Isaac Sim model and an initial reinforcement-learning policy as a side project, but a URDF of the final car is still to do.</p>
+    </div>
+    <p style="margin-top: 16px;"><span class="todo">the biggest overall challenge (for example total mass vs. available thrust) and how it shaped the design</span></p>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot" id="site-foot"></footer>
+<script src="js/nav.js"></script>
+</body>
+</html>

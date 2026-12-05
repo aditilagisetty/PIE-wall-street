@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wall Street | Software</title>
+  <meta name="description" content="Software and firmware for Wall Street: Teensy 4.0 test-rig firmware, a stand-alone demo, a Python laptop controller and a Raspberry Pi Wi-Fi bridge.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="software">
+
+<header class="site-head" id="site-head"></header>
+
+<div class="page-title">
+  <div class="wrap">
+    <div class="crumbs"><a href="index.html">Home</a> / Subsystems / Software</div>
+    <h1>Software and Firmware</h1>
+    <p class="lede">Three programs work together: firmware on the Teensy that owns the motors and servos, a Python app on the laptop for driving and logging, and a small bridge on the Pi that carries commands over Wi-Fi. The firmware is built to fail safe: if anything upstream dies, the props stop.</p>
+    <div class="btns" style="margin-top: 16px;">
+      <a class="btn primary" href="https://github.com/aditilagisetty/PIE-wall-street">All source code on GitHub</a>
+    </div>
+    <nav class="subnav" aria-label="On this page">
+      <a href="#architecture">Architecture</a><a href="#failsafe">Fail-safes</a><a href="#firmware">Firmware</a><a href="#controller">Laptop controller</a><a href="#bridge">Wi-Fi bridge</a><a href="#deps">Dependencies</a><a href="#reproduce">Run it yourself</a><a href="#next">What's next</a>
+    </nav>
+  </div>
+</div>
+
+<main>
+
+<section id="architecture">
+  <div class="wrap">
+    <span class="sec-num">01 · Architecture</span>
+    <h2>Three programs</h2>
+    <div class="grid-3" style="margin-top: 20px;">
+      <div class="card">
+        <h4><a href="https://github.com/aditilagisetty/PIE-wall-street/blob/main/test_rig/rig_control.py">rig_control.py</a></h4>
+        <p class="small muted">Laptop · Python</p>
+        <p>Keyboard and slider control of the props, gimbals and steering, with live graphs and CSV recording. Sends a full command line every 20 ms.</p>
+      </div>
+      <div class="card">
+        <h4><a href="https://github.com/aditilagisetty/PIE-wall-street/blob/main/pi_bridge/pi_bridge.py">pi_bridge.py</a></h4>
+        <p class="small muted">Raspberry Pi Zero 2 W · Python</p>
+        <p>A TCP server on port 8765 that copies lines between the laptop and the Teensy's UART, and sends STOP the moment the laptop disconnects.</p>
+      </div>
+      <div class="card">
+        <h4><a href="https://github.com/aditilagisetty/PIE-wall-street/blob/main/test_rig/test_rig.ino">test_rig.ino</a></h4>
+        <p class="small muted">Teensy 4.0 · Arduino C++</p>
+        <p>Parses commands from USB or the Pi, smooths every output, drives two ESCs and the servos, and streams telemetry back 20 times a second.</p>
+      </div>
+    </div>
+    <p style="margin-top: 20px;">The laptop can also plug straight into the Teensy over USB. The firmware accepts the same commands on both ports, so the Pi is optional for bench testing. A fourth program, <a href="https://github.com/aditilagisetty/PIE-wall-street/blob/main/demo_drive/demo_drive.ino">demo_drive.ino</a>, runs a scripted demo with no laptop at all.</p>
+  </div>
+</section>
+
+<section id="failsafe" class="tint">
+  <div class="wrap">
+    <span class="sec-num">02 · Fail-safes</span>
+    <h2>What happens when something breaks</h2>
+    <p class="lede">Two layers make sure the props stop if the link to the operator goes away. Arm the car, then break something.</p>
+
+    <!-- Interactive: command chain and fail-safes (js/failsafe-demo.js) -->
+    <div class="demo" id="failsafe-demo">
+      <div class="demo-head"><h4>Try it: break the link</h4><span class="pill">Interactive · shown 6× slower</span></div>
+      <svg viewBox="0 0 640 200" role="img" aria-label="Command packets flowing from the laptop over Wi-Fi to the Pi, over UART to the Teensy, which drives the props; a watchdog bar fills when commands stop."></svg>
+      <div class="grid-2" style="margin-top: 16px; align-items: start;">
+        <div>
+          <div class="demo-btns">
+            <button type="button" class="primary" data-k="arm">Arm + throttle up</button>
+            <button type="button" data-k="wifi" aria-pressed="false">Drop the Wi-Fi</button>
+            <button type="button" data-k="freeze" aria-pressed="false">Freeze the Pi</button>
+            <button type="button" data-k="reset">Reset</button>
+          </div>
+          <p class="small muted" style="margin-top: 12px;"><b>Drop the Wi-Fi:</b> pi_bridge sees the laptop disconnect and sends STOP at once.<br><b>Freeze the Pi:</b> nothing sends STOP, so the Teensy's 500 ms watchdog stops the props on its own.</p>
+        </div>
+        <ol data-k="log" class="small" style="list-style: none; padding: 0; margin: 0; font-size: 0.85rem; line-height: 1.5;"></ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="firmware">
+  <div class="wrap">
+    <span class="sec-num">03 · Firmware</span>
+    <h2>Teensy firmware: test_rig.ino</h2>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <h3 style="margin-top: 0;">Command protocol</h3>
+        <p>Plain text lines at 115200 baud, so the firmware can be driven from a serial monitor as easily as from the app:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Command</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>s 10 10 20 20 15 5 5</code></td><td>Set gimbal 1, gimbal 2 (deg), prop 1, prop 2 (%), steering, gimbal 1 axis 2, gimbal 2 axis 2. The last three are optional.</td></tr>
+              <tr><td><code>a</code></td><td>Arm the props (only accepted when throttle is 0)</td></tr>
+              <tr><td><code>x</code></td><td>STOP: props off immediately</td></tr>
+              <tr><td><code>z 1 3.5</code></td><td>Make 3.5° (from servo center) the new zero for servo 1. Servos 1–6: gimbals, steering, second axes.</td></tr>
+              <tr><td><code>z</code></td><td>Print all saved zeros</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small muted" style="margin-top: 12px;">The firmware still accepts the two optional second-axis values from when the gimbals had two axes. The final single-axis car leaves them at zero.</p>
+        <p style="margin-top: 12px;">Telemetry comes back every 50 ms as <code>T,time,gimbal1,gimbal2,prop1,prop2,armed,steering,axis2_1,axis2_2</code>.</p>
+      </div>
+      <div>
+        <h3 style="margin-top: 0;">Safety and smoothing</h3>
+        <ul class="clean">
+          <li><b>Props start disarmed</b> and can only be armed at zero throttle, so they can't jump to speed.</li>
+          <li><b>Watchdog:</b> if no command arrives for 500 ms (app crashed, cable pulled, Wi-Fi dropped), the props stop.</li>
+          <li><b>STOP is instant</b>; everything else glides. Throttle, gimbal angles and steering each follow a first-order filter with a speed limit (gimbals 120°/s, steering 180°/s), so a typo or a slider jump never slams a servo or a motor.</li>
+          <li><b>Mirrored hardware handled in one place.</b> Gimbal 2, its second axis and steering servo 2 are mounted as mirror images, so the firmware flips their direction. The same angle in turns both sides the same way.</li>
+          <li><b>Zeros are saved in EEPROM</b> with a magic number per block, so calibration survives power cycles and bad data falls back to defaults.</li>
+          <li><b>Limits:</b> gimbals ±150° (the servo's full 300° range), steering ±45°.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="controller" class="tint">
+  <div class="wrap">
+    <span class="sec-num">04 · Laptop controller</span>
+    <h2>rig_control.py</h2>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <p>A Tkinter app with matplotlib graphs. It connects over USB or to the Pi over Wi-Fi, sends the full state every 20 ms (which also keeps the watchdog fed), and plots the last 30 seconds of telemetry.</p>
+        <p>The motors have no RPM or current sensor, so the app estimates RPM, thrust and current from T-Motor's published table for our motor and prop, scaled for battery voltage. Power can be commanded three ways: raw ESC pulse width (like an RCBenchmark stand), throttle percent, or target amps per motor.</p>
+        <p>Throttle is capped at <b>40%</b> in the app (about 7.9 A and 1 kg of thrust per motor) until we're confident raising it.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Key</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Space</kbd> / <kbd>Esc</kbd></td><td>STOP</td></tr>
+              <tr><td><kbd>A</kbd></td><td>Arm (only at zero throttle)</td></tr>
+              <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Raise / lower power smoothly (hold <kbd>Shift</kbd> for fine control)</td></tr>
+              <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Tilt both gimbals</td></tr>
+              <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Second gimbal axis (unused on the final single-axis car)</td></tr>
+              <tr><td><kbd>Q</kbd> <kbd>E</kbd> / <kbd>C</kbd></td><td>Steer / center steering</td></tr>
+              <tr><td><kbd>L</kbd></td><td>Level the gimbals</td></tr>
+              <tr><td><kbd>R</kbd></td><td>Start / stop recording to CSV</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <figure class="media" data-ph="media/rig-control.png: screenshot of rig_control.py running">
+          <img src="media/rig-control.png" alt="Screenshot of the rig_control laptop app with sliders and live graphs" onerror="this.parentElement.classList.add('missing')">
+          <figcaption>The laptop controller.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="bridge">
+  <div class="wrap">
+    <span class="sec-num">05 · Wi-Fi bridge and demo</span>
+    <h2>pi_bridge.py and demo_drive.ino</h2>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <h3 style="margin-top: 0;">pi_bridge.py</h3>
+        <p>About 130 lines of Python with one thread per direction. Lines from the laptop go straight to <code>/dev/serial0</code>, and telemetry lines go back. It's installed as a systemd service, so it starts on boot and restarts if it crashes.</p>
+        <ul class="clean">
+          <li>Only one laptop at a time. A new connection replaces the old one and sends STOP first.</li>
+          <li>When the laptop disconnects, or the socket dies with the Wi-Fi, the bridge sends STOP right away. The Teensy's own 500 ms watchdog backs this up if the bridge itself hangs.</li>
+          <li>There's no authentication: anyone on the same network can connect. Use it on a network you trust.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 style="margin-top: 0;">demo_drive.ino</h3>
+        <p>A stand-alone sketch for demos without a laptop. Power on the car and it runs once:</p>
+        <ol class="clean">
+          <li>10-second countdown with a blinking LED (step away from the props).</li>
+          <li>Tilt the gimbals 45° forward, ramp the props up over 1.5 s, and drive forward for 3 s.</li>
+          <li>Props down, tilt 45° backward, drive backward.</li>
+          <li>Props off, gimbals level, done until the next power cycle.</li>
+        </ol>
+        <p>It reads the same EEPROM zeros as the test rig and hard-caps throttle at 40%. The kill switch is the only stop, so the first run should be done with the props off.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="deps" class="tint">
+  <div class="wrap">
+    <span class="sec-num">06 · Dependencies</span>
+    <h2>Dependencies</h2>
+    <div class="grid-3" style="margin-top: 20px;">
+      <div class="card">
+        <h4>Firmware</h4>
+        <ul class="clean small">
+          <li>Arduino IDE 2 with Teensyduino (Teensy 4.0 board support)</li>
+          <li><code>Servo</code> and <code>EEPROM</code> libraries (bundled with Teensyduino)</li>
+          <li>Arduino AVR core for the early Nano gimbal test</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Laptop</h4>
+        <ul class="clean small">
+          <li>Python 3</li>
+          <li><code>pyserial</code>, <code>numpy</code>, <code>matplotlib</code></li>
+          <li><code>tkinter</code> (ships with Python)</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Raspberry Pi</h4>
+        <ul class="clean small">
+          <li>Raspberry Pi OS <span class="todo">version (e.g. Bookworm Lite)</span></li>
+          <li>Python 3 and <code>python3-serial</code></li>
+          <li>systemd (for the service)</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Design tools</h4>
+        <ul class="clean small">
+          <li>Onshape (CAD)</li>
+          <li>KiCad 9.0 (schematic)</li>
+          <li>draw.io (harness and placement diagrams)</li>
+          <li>Python <code>ezdxf</code> (layout drawing generator)</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>This website</h4>
+        <ul class="clean small">
+          <li>Plain HTML, CSS and JavaScript on GitHub Pages</li>
+          <li><a href="https://threejs.org/">three.js</a> r165 for the 3D teardown</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="reproduce">
+  <div class="wrap">
+    <span class="sec-num">07 · Run it yourself</span>
+    <h2>Run it yourself</h2>
+    <h4>1. Flash the Teensy</h4>
+    <p>Open <code>test_rig/test_rig.ino</code> in the Arduino IDE, select <b>Teensy 4.0</b>, and upload. Don't connect the battery while uploading.</p>
+    <h4>2. Start the laptop app</h4>
+<pre><code>pip install pyserial matplotlib numpy
+python test_rig/rig_control.py</code></pre>
+    <p>Pick the Teensy's COM port, connect, and set each servo's zero in the "Gimbal zero" box so the gimbals sit level and the wheels point straight. Zeros are saved on the Teensy.</p>
+    <h4>3. Optional: go wireless</h4>
+<pre><code># on the Pi: enable the UART, disable the serial login shell
+sudo raspi-config        # Interface Options &gt; Serial Port: shell No, hardware Yes
+sudo apt install python3-serial
+python3 pi_bridge.py     # test it, then install the service:
+sudo cp pi_bridge.service /etc/systemd/system/
+sudo systemctl enable --now pi_bridge</code></pre>
+    <p>In the app, choose "Wi-Fi: Pi at raspberrypi.local:8765" and connect.</p>
+    <h4>4. Optional: demo mode</h4>
+    <p>Upload <code>demo_drive/demo_drive.ino</code> after the zeros are set. Test with the props off first.</p>
+    <div class="callout"><p><b>Safety first.</b> These motors make over 3 kg of thrust each at full throttle. Clamp the car down for the first tests, keep the throttle cap at 40% until you know your setup, and keep a hand on the kill switch.</p></div>
+  </div>
+</section>
+
+<section id="next" class="tint">
+  <div class="wrap">
+    <span class="sec-num">08 · What's next</span>
+    <h2>What's next</h2>
+    <ul class="clean">
+      <li><b>Floor-to-wall flip.</b> The math for the prop angles through the transition and the code to sequence it are in progress. <span class="todo">update with where this ended up</span></li>
+      <li><b>Closed-loop control.</b> The IMU and ToF sensors are wired but unused. Next steps are reading the IMU for body angle, using the ToF sensors to measure distance to the wall, and closing the loop on gimbal angle and throttle.</li>
+      <li><b>Autonomy.</b> Drive up to a wall and flip onto it without an operator.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="wrap pager">
+    <a href="electrical.html">← Electrical design</a>
+    <a href="budget.html">Budget →</a>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot" id="site-foot"></footer>
+<script src="js/nav.js"></script>
+<script src="js/failsafe-demo.js"></script>
+</body>
+</html>

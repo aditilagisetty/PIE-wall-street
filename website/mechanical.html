@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wall Street | Mechanical</title>
+  <meta name="description" content="Mechanical design of Wall Street: chassis, propellers, single-axis gimbals, steering, wheels and the thrust analysis.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="mechanical">
+
+<header class="site-head" id="site-head"></header>
+
+<div class="page-title">
+  <div class="wrap">
+    <div class="crumbs"><a href="index.html">Home</a> / Subsystems / Mechanical</div>
+    <h1>Mechanical Design</h1>
+    <p class="lede">Everything on a wall climber is a fight against mass. Each gram has to be held up by friction, and that friction comes from thrust. This page covers the chassis, the ducted props and gimbals, steering and wheels, and the analysis behind them.</p>
+    <nav class="subnav" aria-label="On this page">
+      <a href="#overview">Overview</a><a href="#propulsion">Ducted props</a><a href="#gimbal">Gimbal</a><a href="#steering">Steering and wheels</a><a href="#layout">Layout</a><a href="#analysis">Thrust analysis</a><a href="index.html#unfold">3D teardown ↗</a>
+    </nav>
+  </div>
+</div>
+
+<main>
+
+<section id="overview">
+  <div class="wrap">
+    <span class="sec-num">01 · Overview</span>
+    <h2>The whole car</h2>
+    <figure class="media" data-ph="Full CAD render: save as media/cad-full.png (Onshape: render or screenshot of the top-level assembly)" style="margin-top: 20px;">
+      <img src="media/cad-full.png" alt="CAD render of the full Wall Street assembly" onerror="this.parentElement.classList.add('missing')">
+      <figcaption>Top-level assembly in <a href="https://cad.onshape.com/documents/d01300b0be400caf5ba0e453/w/da5e24c2c47a5487e094c22f/e/36a114b08eb672235acaaba4">Onshape</a>. <span class="todo">make the Onshape document public so this link works for everyone</span></figcaption>
+    </figure>
+    <div class="grid-3" style="margin-top: 24px;">
+      <div class="card"><h4>Frame</h4><p>364 × 557 mm footprint. The two ducts sit on the centerline, 360 mm apart, with the electronics deck between them.</p></div>
+      <div class="card"><h4>Fabrication</h4><p>3D-printed parts with M3 brass heat-set inserts, so parts can be taken apart and reprinted many times without stripping threads. <span class="todo">printer, material, infill</span></p></div>
+      <div class="card"><h4>Mass</h4><p><span class="todo">measured mass of the final car, and a mass breakdown if we have one</span></p></div>
+    </div>
+  </div>
+</section>
+
+<section id="propulsion" class="tint">
+  <div class="wrap">
+    <span class="sec-num">02 · Propulsion</span>
+    <h2>Ducted propellers</h2>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <p>Two T-Motor V3115 900KV motors spin 10.5 × 5 inch props, one clockwise and one counter-clockwise, so their reaction torques cancel and the car doesn't try to spin on the wall. Published research on twin-propeller wall climbers uses the same counter-rotating layout.</p>
+        <p>Each prop runs inside a printed duct. The duct's inner diameter is the prop diameter plus an 8 mm tip gap (about 275 mm). Ducts protect the props (and people) and can add some static thrust, but they also add weight, so the gap is kept small.</p>
+        <p>The motors hang from a cross-beam across the middle of each duct. <span class="todo">describe the motor mount and how the prop is retained</span></p>
+      </div>
+      <figure class="media tall" data-ph="media/cad-duct.png: duct + motor mount CAD">
+        <img src="media/cad-duct.png" alt="CAD of a duct with the motor cross-beam" onerror="this.parentElement.classList.add('missing')">
+        <figcaption>Duct and motor mount.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="gimbal">
+  <div class="wrap">
+    <span class="sec-num">03 · Thrust vectoring</span>
+    <h2>Thrust-vectoring gimbal</h2>
+    <p class="lede">The gimbal changed more than any other part: five versions, ending back at a single tilt axis.</p>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div class="card">
+        <h4>v1–v2 · Servo + DC gearmotor</h4>
+        <p>Outer axis: a hobby servo drives the frame directly. Inner axis: an N20 DC gearmotor (1:100) with a magnetic encoder turns the bar through spur gears, driven by an L298N H-bridge from an Arduino Nano. It worked, but the encoder only measures relative motion, so the bar had to start level every power-up, and the L298N and motor added weight and a control loop we didn't need.</p>
+      </div>
+      <div class="card">
+        <h4>v3 · Smaller and cleaner</h4>
+        <p>Same concept, redesigned to shrink the footprint and tidy the mounting before we committed to the final motors.</p>
+      </div>
+      <div class="card">
+        <h4>v4 · All servos, two axes</h4>
+        <p>The main tilt axis moved to a goBILDA 25-2 Torque servo (21.6 kg·cm at 6 V) mounted beside the duct, with a shoulder bearing on the opposite side. A second servo adds the second axis. Both are position servos on a single PWM wire, so the Teensy just sends an angle.</p>
+      </div>
+      <div class="card">
+        <h4>v4.1 · Prop clearance</h4>
+        <p>Once the props were mounted we found the blade tips came too close to the gimbal at full tilt. We adjusted the geometry for clearance. <span class="todo">what changed and by how much</span></p>
+      </div>
+      <div class="card accent">
+        <h4>Final · One axis</h4>
+        <p>The final car uses a single tilt axis per prop: one goBILDA servo tilts the ring about an axis across the car, and the prop, motor and inner bar are fixed to the ring. <span class="todo">why we dropped the second axis (weight, complexity, prop clearance?)</span></p>
+      </div>
+    </div>
+    <div class="grid-3" style="margin-top: 20px;">
+      <figure class="media tall" data-ph="media/gimbal-v1.jpg: first gimbal (servo + N20 motor)">
+        <img src="media/gimbal-v1.jpg" alt="First gimbal prototype with servo and N20 gearmotor" onerror="this.parentElement.classList.add('missing')">
+        <figcaption>v1: servo outer axis, gearmotor inner axis.</figcaption>
+      </figure>
+      <figure class="media tall" data-ph="media/gimbal-v3.jpg: gimbal v3">
+        <img src="media/gimbal-v3.jpg" alt="Gimbal version 3" onerror="this.parentElement.classList.add('missing')">
+        <figcaption>v3.</figcaption>
+      </figure>
+      <figure class="media tall" data-ph="media/cad-gimbal-v4.png: gimbal v4 CAD">
+        <img src="media/cad-gimbal-v4.png" alt="CAD of gimbal version 4 with two servo axes" onerror="this.parentElement.classList.add('missing')">
+        <figcaption>v4: two servo axes.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="steering" class="tint">
+  <div class="wrap">
+    <span class="sec-num">04 · Steering and wheels</span>
+    <h2>Steering and wheels</h2>
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <h3 style="margin-top: 0;">Steering</h3>
+        <p>Each front wheel turns on a printed knuckle, driven by its own servo through a linkage. We modeled a rack and pinion too, but it didn't save weight and added parts, so we kept the linkage. The two steering servos are mirror images, so the firmware flips one of them and a single steering angle turns both wheels the same way (±45° range in software).</p>
+        <h3>Wheels</h3>
+        <p>The wheels went through several designs to cut mass while keeping enough grip. The final version uses a lighter "paper clip" design. <span class="todo">describe the wheel: diameter, tread material, why the paper-clip shape</span></p>
+        <p>The chassis was extended partway through the project to move the wheels outward, which widens the wheelbase and makes the car harder to tip away from the wall.</p>
+      </div>
+      <div>
+        <figure class="media tall" data-ph="media/cad-steering.png: knuckle + linkage CAD">
+          <img src="media/cad-steering.png" alt="CAD of the steering knuckles and linkage" onerror="this.parentElement.classList.add('missing')">
+          <figcaption>Steering knuckle and linkage.</figcaption>
+        </figure>
+        <figure class="media tall" data-ph="media/cad-wheel.png: final wheel CAD or photo" style="margin-top: 16px;">
+          <img src="media/cad-wheel.png" alt="Final lightweight wheel" onerror="this.parentElement.classList.add('missing')">
+          <figcaption>Final wheel.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="layout">
+  <div class="wrap">
+    <span class="sec-num">05 · Layout</span>
+    <h2>Electronics layout on the chassis</h2>
+    <p>We drew the electronics placement to scale (top view, front at the bottom) and generated it as a DXF that imports straight into a CAD sketch, so mounting holes and wire runs match the real parts. The battery sits under the center bracket to keep the center of mass low and between the ducts. The ESCs sit beside the ducts so the motor phase wires stay short.</p>
+    <figure class="media narrow" style="background: #1f2228;">
+      <img src="media/car_layout.png" alt="Top-view electrical layout drawing of the car with every part and wire run">
+      <figcaption>Top-view layout with wire runs and lengths, from <a href="https://github.com/aditilagisetty/PIE-wall-street/blob/main/wiring/layout/make_layout_dxf.py">make_layout_dxf.py</a>. Parts drawn dashed are estimated sizes.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="analysis" class="tint">
+  <div class="wrap">
+    <span class="sec-num">06 · Analysis</span>
+    <h2>How much thrust does it take?</h2>
+    <p class="lede">The whole project rests on one force balance: the friction from thrust has to hold up the car's weight.</p>
+
+    <div class="grid-2" style="margin-top: 20px;">
+      <div>
+        <h3 style="margin-top: 0;">Props pushing straight into the surface</h3>
+        <p>On a surface tilted at angle α, gravity pulls the car down the slope with <i>mg</i> sin α. Friction can resist up to μ times the normal force, and the normal force is the car's weight component plus the thrust <i>T</i>:</p>
+        <span class="eq">μ (mg cos α + T) ≥ mg sin α</span>
+        <span class="eq">T ≥ mg (sin α / μ − cos α)</span>
+        <p>On a vertical wall (α = 90°) that becomes <b>T ≥ mg / μ</b>. Our sizing spreadsheet assumed μ ≈ 0.8, so the props need about <b>1.25 × the car's weight</b> in thrust just to hang there.</p>
+      </div>
+      <div>
+        <h3 style="margin-top: 0;">Why the gimbals help</h3>
+        <p>If the thrust is tilted by angle θ away from the wall's normal, part of it presses the car in and part of it lifts the car directly:</p>
+        <span class="eq">T (μ cos θ + sin θ) ≥ mg</span>
+        <p>The best tilt is tan θ = 1/μ, about 51° for μ = 0.8. At that angle the thrust needed drops to</p>
+        <span class="eq">T<sub>min</sub> = mg / √(1 + μ²) ≈ 0.78 mg</span>
+        <p>That's <b>38% less thrust</b> than pushing straight in, which is the main reason the car has thrust-vectoring gimbals instead of fixed props.</p>
+      </div>
+    </div>
+
+    <!-- Interactive: thrust needed vs. surface angle and duct tilt (js/thrust-demo.js) -->
+    <div class="demo" id="thrust-demo">
+      <div class="demo-head"><h4>Try it: will the car hold on?</h4><span class="pill">Interactive</span></div>
+      <div class="demo-body">
+        <svg viewBox="0 0 500 340" role="img" aria-label="Diagram of the car on a tilted surface with its weight and thrust arrows"></svg>
+        <div>
+          <div class="ctl"><label for="td-alpha">Surface angle α <output data-k="alpha-o"></output></label><input id="td-alpha" data-k="alpha" type="range" min="0" max="90" value="90"></div>
+          <div class="ctl"><label for="td-tilt">Duct tilt θ <output data-k="tilt-o"></output></label><input id="td-tilt" data-k="tilt" type="range" min="0" max="90" value="0"></div>
+          <div class="ctl"><label for="td-mu">Wheel friction μ <output data-k="mu-o"></output></label><input id="td-mu" data-k="mu" type="range" min="0.3" max="1.2" step="0.05" value="0.8"></div>
+          <div class="ctl"><label for="td-mass">Car mass <output data-k="mass-o"></output></label><input id="td-mass" data-k="mass" type="range" min="0.6" max="3" step="0.1" value="1.5"></div>
+          <div class="ctl"><label for="td-cap">Throttle limit</label>
+            <select id="td-cap" data-k="cap" style="width: 100%; font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);">
+              <option value="2.02" selected>40% software cap: 2.0 kg total</option>
+              <option value="3.88">60%: 3.9 kg total</option>
+              <option value="6.99">100%: 7.0 kg total (64 A per motor)</option>
+            </select>
+          </div>
+          <div class="demo-btns" style="margin-bottom: 12px;"><button type="button" class="primary" data-k="optimal">Set the best tilt</button></div>
+          <div class="readout">
+            <div><b data-k="need"></b><span>thrust needed</span></div>
+            <div data-k="margin-box"><b data-k="margin"></b><span>thrust available ÷ needed</span></div>
+            <div><b data-k="best"></b><span>best tilt → thrust needed</span></div>
+            <div data-k="status-box"><b data-k="status"></b><span>at this setting</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="small muted" style="margin: 14px 0 0;">Same simple model as above: it ignores the moment that peels the car off the wall, battery sag and duct/wall effects. Available thrust is from T-Motor's published data. <span class="todo">set the default mass to our measured mass</span></p>
+    </div>
+
+    <div class="table-wrap" style="margin-top: 32px;">
+      <table>
+        <thead><tr><th>Surface angle α</th><th class="num">Thrust needed, T / mg (μ = 0.8)</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>30°</td><td class="num">0</td><td>Friction alone holds (tan 30° &lt; μ)</td></tr>
+          <tr><td>45°</td><td class="num">0.18</td><td>Our MVP ramp</td></tr>
+          <tr><td>60°</td><td class="num">0.58</td><td></td></tr>
+          <tr><td>75°</td><td class="num">0.95</td><td></td></tr>
+          <tr><td>90°, thrust straight in</td><td class="num">1.25</td><td>Vertical wall</td></tr>
+          <tr><td>90°, thrust tilted 51°</td><td class="num">0.78</td><td>Vertical wall with optimal thrust vectoring</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>What our motors can deliver</h3>
+    <p>T-Motor publishes thrust and current for the V3115 900KV with a 10.5-inch prop on 6S. Hover over the curve to read values. Our laptop app and demo firmware cap throttle at 40%, which gives about 1.0 kg per motor (2.0 kg total) at roughly 7.9 A each.</p>
+    <div class="chart-wrap">
+      <div class="diagram chart">
+        <svg viewBox="0 0 900 350" xmlns="http://www.w3.org/2000/svg" id="thrust-chart" role="img" aria-label="Thrust per motor versus throttle, rising from 0 g at 0% to 3,496 g at 100%; 1,009 g at the 40% software cap.">
+          <line class="c-grid" x1="60" y1="300" x2="860" y2="300"/>
+          <line class="c-grid" x1="60" y1="225.7" x2="860" y2="225.7"/>
+          <line class="c-grid" x1="60" y1="151.4" x2="860" y2="151.4"/>
+          <line class="c-grid" x1="60" y1="77.1" x2="860" y2="77.1"/>
+          <text class="c-axis" x="52" y="304" text-anchor="end">0</text>
+          <text class="c-axis" x="52" y="230" text-anchor="end">1,000 g</text>
+          <text class="c-axis" x="52" y="155" text-anchor="end">2,000 g</text>
+          <text class="c-axis" x="52" y="81" text-anchor="end">3,000 g</text>
+          <text class="c-axis" x="60" y="320" text-anchor="middle">0%</text>
+          <text class="c-axis" x="220" y="320" text-anchor="middle">20%</text>
+          <text class="c-axis" x="380" y="320" text-anchor="middle">40%</text>
+          <text class="c-axis" x="540" y="320" text-anchor="middle">60%</text>
+          <text class="c-axis" x="700" y="320" text-anchor="middle">80%</text>
+          <text class="c-axis" x="860" y="320" text-anchor="middle">100%</text>
+          <text class="c-axis" x="460" y="344" text-anchor="middle">Throttle</text>
+          <line class="c-cap" x1="380" y1="30" x2="380" y2="300"/>
+          <text class="c-note" x="388" y="42">Software cap: 40%</text>
+          <text class="c-note" x="388" y="58">≈1.0 kg, 7.9 A per motor</text>
+          <text class="c-note" x="852" y="30" text-anchor="end">3.5 kg, 64 A at full throttle</text>
+          <polyline class="c-line" points="60,300 140,295.9 220,281.1 300,255.9 380,225 460,190.4 540,155.7 620,119.7 700,88.1 780,61.1 860,40.3"/>
+          <line class="c-hover" id="c-hover" x1="0" y1="30" x2="0" y2="300"/>
+          <circle class="c-dot" cx="380" cy="225" r="5"/>
+          <g id="c-hits"></g>
+        </svg>
+      </div>
+      <div class="tip" id="c-tip"></div>
+    </div>
+    <details>
+      <summary>Data table</summary>
+      <div class="table-wrap" style="margin-top: 10px;">
+        <table>
+          <thead><tr><th class="num">Throttle</th><th class="num">RPM</th><th class="num">Thrust (g)</th><th class="num">Current (A)</th></tr></thead>
+          <tbody id="curve-rows"></tbody>
+        </table>
+      </div>
+      <p class="small muted" style="margin-top: 8px;">One motor, 22.2 V. Source: T-Motor's published test table, as used in <code>rig_control.py</code>.</p>
+    </details>
+
+    <p style="margin-top: 20px;">Putting the two together, with 2.0 kg of thrust at the cap and μ = 0.8:</p>
+    <ul class="clean">
+      <li>Pushing straight into a wall, the car can weigh up to about <b>1.6 kg</b>.</li>
+      <li>With the gimbals at the optimal 51° tilt, up to about <b>2.6 kg</b>.</li>
+      <li>Raising the cap would add more headroom, but at full throttle each motor draws about 64 A, far beyond our 30 A kill switch. The cap protects the electronics as well as the people nearby.</li>
+    </ul>
+    <p><span class="todo">compare against our measured mass: thrust-to-weight at the cap, and whether we had to raise the cap on the wall</span></p>
+    <p class="small muted">This model ignores the moment that tries to peel the car off the wall, battery voltage sag, and how the ducts and the nearby wall change the props' thrust. All of these matter for the floor-to-wall flip, which we're still analyzing.</p>
+
+    <h3>Picking a motor: the sizing table</h3>
+    <p>Before choosing motors, we sized the propulsion for several target masses, keeping at least 1.4× thrust headroom over what the wall needs and checking how much mass that left for everything else.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Robot mass</th><th>Motor (×2)</th><th>Prop (×2)</th><th class="num">Wall thrust needed</th><th class="num">Headroom</th><th class="num">Throttle / current</th><th class="num">Propulsion mass</th><th class="num">Left for the rest</th></tr></thead>
+        <tbody>
+          <tr><td>0.8 kg</td><td>MN3110 KV780 (4S)</td><td>10 × 3.3</td><td class="num">989 g</td><td class="num">1.43×</td><td class="num">76% / 7.1 A</td><td class="num">373 g</td><td class="num">427 g</td></tr>
+          <tr><td>1.0 kg</td><td>MN3110 KV780 (4S)</td><td>11 × 3.7</td><td class="num">1,236 g</td><td class="num">1.47×</td><td class="num">74% / 8.9 A</td><td class="num">403 g</td><td class="num">597 g</td></tr>
+          <tr><td>1.3 kg</td><td>U3 KV700 (4S)</td><td>12 × 4</td><td class="num">1,607 g</td><td class="num">1.43×</td><td class="num">76% / 10.5 A</td><td class="num">488 g</td><td class="num">812 g</td></tr>
+          <tr><td>1.5 kg</td><td>U3 KV700 (4S)</td><td>13 × 4.4</td><td class="num">1,854 g</td><td class="num">1.40×</td><td class="num">71% / 11.0 A</td><td class="num">~500 g</td><td class="num">~1,000 g</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top: 14px;">We ended up with the V3115 900KV on 6S instead of these options. It was available, has published test data, and makes much more thrust than the table's 4S motors, which gave us headroom for the heavier electronics and ESCs we ended up with. <span class="todo">confirm the reasoning for the V3115 over the MN3110 / U3</span></p>
+
+    <h3>Thrust testing: what burned and why</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Motor</th><th>Prop</th><th>Supply</th><th class="num">Thrust</th><th>What happened</th><th>What we learned</th></tr></thead>
+        <tbody>
+          <tr><td>Flash Hobby Arthur 1400KV</td><td>~3.75 in, 3-blade</td><td>24 V, 30 A ESC</td><td class="num">~950 g</td><td>Burned the prop hub</td><td>A small prop needs lots of power for lots of thrust, and the motor overheated.</td></tr>
+          <tr><td>Flash Hobby Arthur 1400KV</td><td>~9 in, 2-blade</td><td>24 V, 30 A ESC</td><td class="num">~530 g</td><td>Motor died</td><td>A big prop on a high-KV motor draws too much current (about 14 A at 7,000 rpm). Big props need low-KV motors.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top: 14px;">After that we changed how we test: pick a motor and prop pair from a manufacturer's thrust table, step the throttle (25, 50, 75%) with cool-down breaks, check motor temperature after each step, and start on a current-limited bench supply so a mismatch trips the supply instead of killing the motor. Our test-rig software logs estimated thrust and current from the published table for every run.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap pager">
+    <a href="design.html">← Design process</a>
+    <a href="electrical.html">Electrical design →</a>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot" id="site-foot"></footer>
+<script src="js/nav.js"></script>
+<script src="js/thrust-demo.js"></script>
+<script>
+  // Thrust curve: hover tooltips and the data table, from the same numbers as rig_control.py
+  (function () {
+    var curve = [
+      [0, 0, 0, 0.0], [10, 1715, 55, 0.24], [20, 3428, 254, 1.27], [30, 5048, 593, 3.69],
+      [40, 6509, 1009, 7.91], [50, 7815, 1475, 13.69], [60, 8932, 1942, 21.28], [70, 9957, 2427, 30.46],
+      [80, 10778, 2853, 41.19], [90, 11398, 3216, 52.47], [100, 11873, 3496, 64.37]
+    ];
+    var svg = document.getElementById('thrust-chart');
+    var hits = document.getElementById('c-hits');
+    var hover = document.getElementById('c-hover');
+    var tip = document.getElementById('c-tip');
+    var wrap = svg.closest('.chart-wrap');
+    var rows = document.getElementById('curve-rows');
+    var ns = 'http://www.w3.org/2000/svg';
+    curve.forEach(function (d) {
+      var x = 60 + d[0] * 8, y = 300 - d[2] * (260 / 3500);
+      var r = document.createElementNS(ns, 'rect');
+      r.setAttribute('class', 'c-hit');
+      r.setAttribute('x', x - 40); r.setAttribute('y', 20);
+      r.setAttribute('width', 80); r.setAttribute('height', 290);
+      r.addEventListener('mouseenter', function () {
+        hover.setAttribute('x1', x); hover.setAttribute('x2', x); hover.style.opacity = 1;
+        var pt = svg.createSVGPoint(); pt.x = x; pt.y = y;
+        var p = pt.matrixTransform(svg.getScreenCTM());
+        var w = wrap.getBoundingClientRect();
+        tip.innerHTML = '<b>' + d[0] + '% throttle</b><br>' + d[2].toLocaleString() + ' g · ' + d[3] + ' A · ' + d[1].toLocaleString() + ' rpm';
+        tip.style.left = (p.x - w.left) + 'px'; tip.style.top = (p.y - w.top) + 'px';
+        tip.style.opacity = 1;
+      });
+      r.addEventListener('mouseleave', function () { tip.style.opacity = 0; hover.style.opacity = 0; });
+      hits.appendChild(r);
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td class="num">' + d[0] + '%</td><td class="num">' + d[1].toLocaleString() + '</td><td class="num">' + d[2].toLocaleString() + '</td><td class="num">' + d[3].toFixed(2) + '</td>';
+      rows.appendChild(tr);
+    });
+  })();
+</script>
+</body>
+</html>
