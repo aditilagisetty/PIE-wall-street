@@ -457,3 +457,14 @@ main section#unfold + section { border-top: 1px solid var(--line); }
   .scroll-cue::after { animation: none; }
   .step { transition: none; }
 }
+
+/* AI-drafted text that the team still has to rewrite in their own words.
+   Search the HTML for class="rw". Delete the class once the text is yours. */
+.rw { position: relative; outline: 2px dashed #D9534F; outline-offset: 4px; background: #FDECEC; border-radius: 4px; }
+.rw::before { content: "REWRITE: AI draft, not our words yet"; display: block; font: 700 0.7rem/1.4 var(--mono); color: #B02A27; letter-spacing: 0.04em; margin-bottom: 4px; }
+span.rw::before, li.rw::before { display: inline; margin-right: 6px; }
+
+/* long-form sections written by the team */
+.prose { max-width: 820px; }
+.prose h3 { margin-top: 36px; }
+.fig-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 20px 0 8px; }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wall Street | PIE Fall 2026</title>
-  <meta name="description" content="Wall Street is a four-wheeled car that uses two thrust-vectoring ducted propellers to grip steep ramps and walls. A PIE Fall 2026 final project at Olin College.">
+  <meta name="description" content="A four-wheeled car with two rotating propellers that vector thrust, allowing the car to stick to and drive on steep or vertical surfaces. PIE Fall 2026, Olin College.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -29,7 +29,7 @@
   <div class="hero-copy">
     <p class="eyebrow">PIE Fall 2026 · Olin College of Engineering</p>
     <h1>Wall<br><em>Street</em></h1>
-    <p class="tagline">A four-wheeled car that uses two thrust-vectoring ducted propellers to stick to steep surfaces, built to drive across the floor and flip onto a wall.</p>
+    <p class="tagline">A four-wheeled car with two rotating propellers that vector thrust, allowing the car to stick to and drive on steep or vertical surfaces.</p>
     <div class="btns">
       <a class="btn primary" href="#unfold">Take it apart</a>
       <a class="btn" href="project.html">Project overview</a>
@@ -60,49 +60,47 @@
     <div class="step-cards" aria-live="polite">
       <article class="step" data-group="all" data-cam="35 22 3.0" data-explode="0">
         <span class="kicker">00 · Wall Street</span>
-        <h2>A car that drives up walls</h2>
-        <p>Two ducted propellers push the car into whatever it's driving on, so the wheels have enough grip to climb. Keep scrolling to take it apart.</p>
+        <h2>Wall Street</h2>
+        <p><span class="todo">a sentence to open the teardown (for example what the car is, and "scroll to take it apart")</span></p>
       </article>
       <article class="step" data-group="props ducts" data-cam="-25 50 3.4" data-explode="0.15">
         <span class="kicker">01 · Propellers</span>
-        <h2>Counter-rotating props</h2>
-        <p>Two 10.5 × 5 inch props, one clockwise and one counter-clockwise, so their torques cancel and the car doesn't try to spin on the wall. Each runs in a printed duct with an 8 mm tip gap.</p>
-        <div class="spec"><span>10.5 × 5 in</span><span>CW + CCW</span><span>≈ 1 kg thrust each*</span></div>
+        <h2>Reverse Thrust Propellers</h2>
+        <p>Two 10.5 × 5-inch, three-blade propellers, one rotating clockwise and the other counterclockwise, so their torques cancel and the car does not spin on the wall. Each propeller is housed in a 3D-printed structure and bolted directly onto the drone motor.</p>
+        <div class="spec"><span>10.5 × 5 in</span><span>3-blade</span><span>CW + CCW</span></div>
       </article>
       <article class="step" data-group="motors" data-cam="20 30 2.5" data-explode="0.25">
         <span class="kicker">02 · Motors</span>
         <h2>T-Motor V3115 900KV</h2>
-        <p>Low-KV drone motors on 6S, picked after our first motor burned a prop hub and then died. They have published test data, so we could plan currents instead of finding the limit by burning parts.</p>
-        <div class="spec"><span>900 KV</span><span>6S · 22.2 V</span><span>7.9 A at 40% cap</span></div>
+        <p>Along with the propellers, we have two low-KV drone motors powered by a 6S LiPo battery. We ran numerous thrust tests with motors ranging from 650 KV to 1200 KV and found that lower-KV motors performed better with our larger propellers. We chose these motors because they were recommended for our propeller size and had published test data that we could reference.</p>
+        <div class="spec"><span>900 KV</span><span>6S LiPo</span></div>
       </article>
       <article class="step" data-group="gimbal ducts" data-cam="82 20 3.2" data-explode="0.3">
         <span class="kicker">03 · Thrust vectoring</span>
-        <h2>Single-axis gimbals</h2>
-        <p>Each prop sits in a ring that a servo tilts about one axis across the car. Tilting the thrust lets the same props press the car into the wall <em>and</em> push it along. At the best tilt, about 51°, the car needs 38% less thrust than pushing straight in.</p>
-        <div class="spec"><span>goBILDA 25-2 servo</span><span>1 axis per prop</span></div>
+        <h2>Single-Axis Gimbals</h2>
+        <p>Each propeller sits in a ring that is rotated about a single axis using a servo. Originally, we designed a gimbal with two axes of rotation but decided to simplify the design to a single axis to reduce weight and mechanical complexity. Tilting the propellers allows the thrust to both press the car into the wall and push it along the wall. At the optimal tilt angle of approximately 51°, the car requires 38% less thrust compared to pushing directly into the wall.</p>
+        <div class="spec"><span>1 axis per prop</span><span>≈ 51° optimal tilt</span></div>
       </article>
       <article class="step" data-group="chassis" data-cam="20 58 4.6" data-explode="0.4">
         <span class="kicker">04 · Chassis</span>
         <h2>Frame</h2>
-        <p>A 364 × 557 mm frame carries everything. The two ducts sit 360 mm apart on the centerline. Printed parts use brass heat-set inserts so they can be taken apart and reprinted without stripping threads.</p>
-        <div class="spec"><span>364 × 557 mm</span><span>M3 heat-set inserts</span></div>
+        <p>A 14.23 × 22.4-inch frame holds all the components. The two propellers are positioned 14 inches apart along the centerline of the car. <span class="todo">this sentence was red in our doc: confirm the 14 in spacing</span> The 3D-printed parts use brass heat-set inserts, allowing us to easily disassemble and replace parts without stripping the threads.</p>
+        <div class="spec"><span>14.23 × 22.4 in</span><span>M3 heat-set inserts</span></div>
       </article>
       <article class="step" data-group="wheels" data-cam="120 22 3.8" data-explode="0.7">
         <span class="kicker">05 · Wheels</span>
-        <h2>Steering and lightweight wheels</h2>
-        <p>Two servos turn the front wheels through a linkage. The wheels went through several versions to cut mass, since every gram on the wall has to be held up by thrust and friction.</p>
-        <div class="spec"><span>±45° steering</span><span>Linkage, not rack</span></div>
+        <h2>Wheels and steering</h2>
+        <p><span class="todo">a short paragraph on the wheels and front-wheel steering</span></p>
       </article>
       <article class="step" data-group="all" data-cam="25 34 5.6" data-explode="1">
         <span class="kicker">06 · Exploded</span>
-        <h2>Everything at once</h2>
-        <p>The whole car, exploded. <a href="mechanical.html">Read the mechanical design →</a></p>
+        <h2>Exploded view</h2>
+        <p><a href="mechanical.html">Mechanical design →</a></p>
       </article>
       <article class="step" data-group="all" data-cam="215 24 3.0" data-explode="0" data-free="true">
         <span class="kicker">07 · Explore</span>
-        <h2>Your turn</h2>
-        <p>Drag to spin the car around.</p>
-        <p class="small muted" style="margin-top: 8px;">* At our 40% software throttle cap, from T-Motor's published data.</p>
+        <h2>Explore</h2>
+        <p>Drag to rotate the model.</p>
       </article>
     </div>
     <div class="step-dots" aria-hidden="true"></div>
@@ -113,14 +111,13 @@
   <div class="wrap">
     <span class="sec-num">Go deeper</span>
     <h2>How we built it</h2>
-    <p class="lede" style="margin-bottom: 32px;">The story, the subsystems, and everything it cost.</p>
-    <div class="link-cards">
-      <a href="project.html"><span class="n">01</span><b>The Project</b><span>Our goal, key features, motivations and the final system.</span><span class="go">Overview →</span></a>
-      <a href="design.html"><span class="n">02</span><b>Design Process</b><span>Three sprints, what broke, and the trade-offs we made.</span><span class="go">Process →</span></a>
-      <a href="mechanical.html"><span class="n">03</span><b>Mechanical</b><span>Chassis, gimbals, steering, wheels and the thrust analysis.</span><span class="go">Mechanical →</span></a>
-      <a href="electrical.html"><span class="n">04</span><b>Electrical</b><span>6S power system, schematic, pin map and wiring.</span><span class="go">Electrical →</span></a>
-      <a href="software.html"><span class="n">05</span><b>Software</b><span>Teensy firmware, laptop controller and the Wi-Fi bridge.</span><span class="go">Software →</span></a>
-      <a href="budget.html"><span class="n">06</span><b>Budget</b><span>Full bill of materials and what it costs to rebuild.</span><span class="go">Budget →</span></a>
+    <div class="link-cards" style="margin-top: 24px;">
+      <a href="project.html"><span class="n">01</span><b>The Project</b><span>Goals, features, motivations</span><span class="go">Overview →</span></a>
+      <a href="design.html"><span class="n">02</span><b>Design Process</b><span>Ideation, sprints, key decisions</span><span class="go">Process →</span></a>
+      <a href="mechanical.html"><span class="n">03</span><b>Mechanical</b><span>Chassis, gimbals, wheels, thrust analysis</span><span class="go">Mechanical →</span></a>
+      <a href="electrical.html"><span class="n">04</span><b>Electrical</b><span>Power system, schematics, wiring</span><span class="go">Electrical →</span></a>
+      <a href="software.html"><span class="n">05</span><b>Software</b><span>Firmware, controller, Wi-Fi bridge</span><span class="go">Software →</span></a>
+      <a href="budget.html"><span class="n">06</span><b>Budget</b><span>Bill of materials</span><span class="go">Budget →</span></a>
     </div>
   </div>
 </section>

@@ -12,13 +12,15 @@
 </head>
 <body data-page="software">
 
+<!-- Nothing on this page is in our own words yet: every section is marked class="rw". It is also out of date (IMU now read by the firmware, newer controller sequences). -->
+
 <header class="site-head" id="site-head"></header>
 
 <div class="page-title">
   <div class="wrap">
     <div class="crumbs"><a href="index.html">Home</a> / Subsystems / Software</div>
     <h1>Software and Firmware</h1>
-    <p class="lede">Three programs work together: firmware on the Teensy that owns the motors and servos, a Python app on the laptop for driving and logging, and a small bridge on the Pi that carries commands over Wi-Fi. The firmware is built to fail safe: if anything upstream dies, the props stop.</p>
+    <p class="lede rw">Three programs work together: firmware on the Teensy that owns the motors and servos, a Python app on the laptop for driving and logging, and a small bridge on the Pi that carries commands over Wi-Fi. The firmware is built to fail safe: if anything upstream dies, the props stop.</p>
     <div class="btns" style="margin-top: 16px;">
       <a class="btn primary" href="https://github.com/aditilagisetty/PIE-wall-street">All source code on GitHub</a>
     </div>
@@ -31,7 +33,7 @@
 <main>
 
 <section id="architecture">
-  <div class="wrap">
+  <div class="wrap rw">
     <span class="sec-num">01 · Architecture</span>
     <h2>Three programs</h2>
     <div class="grid-3" style="margin-top: 20px;">
@@ -56,7 +58,7 @@
 </section>
 
 <section id="failsafe" class="tint">
-  <div class="wrap">
+  <div class="wrap rw">
     <span class="sec-num">02 · Fail-safes</span>
     <h2>What happens when something breaks</h2>
     <p class="lede">Two layers make sure the props stop if the link to the operator goes away. Arm the car, then break something.</p>
@@ -82,7 +84,7 @@
 </section>
 
 <section id="firmware">
-  <div class="wrap">
+  <div class="wrap rw">
     <span class="sec-num">03 · Firmware</span>
     <h2>Teensy firmware: test_rig.ino</h2>
     <div class="grid-2" style="margin-top: 20px;">
@@ -120,7 +122,7 @@
 </section>
 
 <section id="controller" class="tint">
-  <div class="wrap">
+  <div class="wrap rw">
     <span class="sec-num">04 · Laptop controller</span>
     <h2>rig_control.py</h2>
     <div class="grid-2" style="margin-top: 20px;">
@@ -155,7 +157,7 @@
 </section>
 
 <section id="bridge">
-  <div class="wrap">
+  <div class="wrap rw">
     <span class="sec-num">05 · Wi-Fi bridge and demo</span>
     <h2>pi_bridge.py and demo_drive.ino</h2>
     <div class="grid-2" style="margin-top: 20px;">
@@ -184,7 +186,7 @@
 </section>
 
 <section id="deps" class="tint">
-  <div class="wrap">
+  <div class="wrap rw">
     <span class="sec-num">06 · Dependencies</span>
     <h2>Dependencies</h2>
     <div class="grid-3" style="margin-top: 20px;">
@@ -233,7 +235,7 @@
 </section>
 
 <section id="reproduce">
-  <div class="wrap">
+  <div class="wrap rw">
     <span class="sec-num">07 · Run it yourself</span>
     <h2>Run it yourself</h2>
     <h4>1. Flash the Teensy</h4>
@@ -257,7 +259,7 @@ sudo systemctl enable --now pi_bridge</code></pre>
 </section>
 
 <section id="next" class="tint">
-  <div class="wrap">
+  <div class="wrap rw">
     <span class="sec-num">08 · What's next</span>
     <h2>What's next</h2>
     <ul class="clean">
