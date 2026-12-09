@@ -91,7 +91,7 @@ const MARK = `<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
       <div class="foot-row">
         <div>
           <a class="brand" href="index.html">${MARK}Wall Street</a>
-          <p style="margin: 10px 0 0; max-width: 360px;">A thrust-vectoring car that drives up walls.</p>
+          <p style="margin: 10px 0 0; max-width: 360px;">A four-wheeled car with two rotating propellers that vector thrust, allowing the car to stick to and drive on steep or vertical surfaces.</p>
         </div>
         <div class="foot-links">
           ${flat.map((n) => `<a href="${n.href}">${n.label}</a>`).join('')}

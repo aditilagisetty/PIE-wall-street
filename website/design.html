@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wall Street | Design Process</title>
-  <meta name="description" content="How Wall Street was designed: ideation, three sprints, and the challenges and trade-offs in each subsystem.">
+  <meta name="description" content="How Wall Street was designed: ideation, three sprints, and the key decisions in each subsystem.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -12,7 +12,7 @@
 </head>
 <body data-page="design">
 
-<!-- Anything highlighted yellow (class="todo") still needs our input. -->
+<!-- Yellow (class="todo") = still needs our input. Red dashed (class="rw") = AI draft to rewrite. -->
 
 <header class="site-head" id="site-head"></header>
 
@@ -20,9 +20,9 @@
   <div class="wrap">
     <div class="crumbs"><a href="index.html">Home</a> / <a href="project.html">Project</a> / Design process</div>
     <h1>Design Process</h1>
-    <p class="lede">We picked a project that was hard on purpose. Most of the semester went into finding a motor and prop pair that could make enough thrust without burning out, then building a gimbal and chassis light enough for that thrust to matter.</p>
+    <p class="lede">We picked a project with complexity in mechanical design, electrical systems, and controls. Our semester was spent running thrust tests to find optimal drone motors and propellers, creating over 5 mechanical prototypes of the gimbal, and running tests with various controls.</p>
     <nav class="subnav" aria-label="On this page">
-      <a href="#ideation">Ideation</a><a href="#sprints">Sprint progression</a><a href="#tradeoffs">Challenges and trade-offs</a>
+      <a href="#ideation">Ideation</a><a href="#sprints">Sprint progression</a><a href="#tradeoffs">Key decisions</a>
     </nav>
   </div>
 </div>
@@ -33,14 +33,15 @@
   <div class="wrap">
     <span class="sec-num">01 · Ideation</span>
     <h2>Choosing the project</h2>
+    <p class="prose" style="margin-top: 16px;">To brainstorm for our project, we each picked 2-3 learning goals we had in mind and tried to best find projects that would fit into the scope of each person's learning goals to some extent. Some of those projects included a wall driving car, a juggling arm, a 5 axis 3D printer, and more. Shown in the image is a picture of all of the learning goals and project ideas!</p>
     <div class="grid-2" style="margin-top: 20px;">
-      <div>
-        <p>We brainstormed a juggling arm, a laundry folder, a maglev wall robot, a ballbot and more. We chose a propeller-driven wall climber inspired by Disney Research and ETH Zürich's VertiGo, because it hit every team member's learning goals: mechanical design, embedded control and dynamics.</p>
-        <p><span class="todo">a sentence or two on how we narrowed the list down (criteria, voting, scope)</span></p>
-      </div>
-      <figure class="media tall" data-ph="media/ideation.jpg: brainstorm board or early sketches">
-        <img src="media/ideation.jpg" alt="Early brainstorm sketches" onerror="this.parentElement.classList.add('missing')">
-        <figcaption>Early brainstorming.</figcaption>
+      <figure class="media">
+        <img src="media/ideation.png" alt="Table of project ideas with descriptions and feasibility; wall-climbing robot is highlighted">
+        <figcaption>Project ideas</figcaption>
+      </figure>
+      <figure class="media">
+        <img src="media/learning-goals.png" alt="Table of each team member's must-achieve, interested-in and nice-to-have learning goals">
+        <figcaption>Learning goals</figcaption>
       </figure>
     </div>
   </div>
@@ -50,33 +51,33 @@
   <div class="wrap">
     <span class="sec-num">02 · Sprint progression</span>
     <h2>Three sprints</h2>
-    <p class="lede">What each sprint set out to do, what we built, and what we learned.</p>
+    <p class="lede">Our team decided to do three sprints similar to the schedule of the design reviews and have a concrete goal every two weeks!</p>
     <div class="sprints" style="margin-top: 28px;">
       <div class="card sprint">
-        <span class="when">Sprint 1 · Late October</span>
-        <h4>Thrust tests and the first gimbal</h4>
-        <p><b>Goal:</b> <span class="todo">sprint goal</span></p>
-        <p><b>Built:</b> <span class="todo">what we built (hint: first motor tests, two-axis gimbal with a servo and an N20 gearmotor on an Arduino Nano)</span></p>
-        <p><b>Learned:</b> <span class="todo">biggest lesson (hint: big props need low-KV motors)</span></p>
+        <span class="when">Sprint 1</span>
+        <h4>Thrust tests, First Gimbals, and Ordering Parts</h4>
+        <p><b>Goal:</b> Determine the motor and propeller combination needed to generate enough thrust and develop two initial gimbal designs. Order needed electronics and establish base code for gimbal.</p>
+        <p><b>Built:</b> Conducted thrust tests, ordered parts, and designed and tested our first two-axis gimbal using a servo and an N20 gearmotor controlled by an Arduino Nano.</p>
+        <p><b>Learned:</b> Larger propellers require appropriately sized, lower-KV motors to produce sufficient thrust without overheating or drawing too much current.</p>
       </div>
       <div class="card sprint">
-        <span class="when">Sprint 2 · Nov 10–13</span>
-        <h4>First integrated test rig</h4>
-        <p><b>Goal:</b> <span class="todo">sprint goal</span></p>
-        <p><b>Built:</b> <span class="todo">what we built (hint: Teensy 4.0, goBILDA servos, test-rig firmware and laptop controller, stand-alone demo drive)</span></p>
-        <p><b>Learned:</b> <span class="todo">biggest lesson</span></p>
+        <span class="when">Sprint 2</span>
+        <h4>First Full Integration</h4>
+        <p><b>Goal:</b> Integrate our mechanical, electrical, and software systems and test the car on an inclined surface.</p>
+        <p><b>Built:</b> Designed gimbals v3, chassis v1, and wheels to test on car. Used new motors and ESCs, integrated the Teensy 4.0 and goBILDA servos, and developed our first functional car capable of driving up a 45-degree incline.</p>
+        <p><b>Learned:</b> We realized the importance of lightweighting and identified several small design changes to the gimbals and motor mounting that would improve integration and stability. We also started experimenting with the IMU to better understand the orientation of our car.</p>
       </div>
       <div class="card sprint">
-        <span class="when">Sprint 3 · Late November</span>
-        <h4>Integration and the wall transition</h4>
-        <p><b>Goal:</b> <span class="todo">sprint goal</span></p>
-        <p><b>Built:</b> <span class="todo">what we built (hint: steering, chassis v2, gimbal v4, full wiring, Wi-Fi through the Pi, flip math)</span></p>
-        <p><b>Learned:</b> <span class="todo">biggest lesson</span></p>
+        <span class="when">Sprint 3</span>
+        <h4>Testing and Changes/Updates</h4>
+        <p><b>Goal:</b> Improve the overall reliability of the car and work towards transitioning from the ground onto a vertical wall. Possibly adding steering and more lightweighting.</p>
+        <p><b>Built:</b> Redesigned the chassis to reduce weight, developed a single-axis gimbal, integrated the steering system, completed the wiring, implemented wireless communication through the Raspberry Pi, and modeled the wall transition.</p>
+        <p><b>Learned:</b> Reducing weight, improving structural rigidity, and optimizing the direction of thrust were important to achieving a successful wall transition.</p>
       </div>
     </div>
     <figure class="media" data-ph="media/sprint-progression.jpg: photos of the car at the end of each sprint, side by side" style="margin-top: 28px;">
       <img src="media/sprint-progression.jpg" alt="The car at the end of each sprint" onerror="this.parentElement.classList.add('missing')">
-      <figcaption>Sprint 1 → Sprint 3.</figcaption>
+      <figcaption><span class="todo">caption</span></figcaption>
     </figure>
   </div>
 </section>
@@ -85,70 +86,70 @@
   <div class="wrap">
     <span class="sec-num">03 · Challenges and trade-offs</span>
     <h2>Key decisions</h2>
-    <p class="lede">The choices that shaped the car, grouped by subsystem.</p>
+    <p class="lede"><span class="todo">one line introducing this section</span></p>
 
+    <!-- ===== Mechanical ===== -->
     <div class="tabs-h"><span class="pill">Mechanical</span></div>
-    <div class="grid-3">
-      <div class="card decision">
-        <h4>Motors: V3115 900KV on 6S</h4>
-        <p class="chose">Chose a mid-size, low-KV drone motor with a big prop.</p>
-        <p>Our first motor (a 1400KV Flash Hobby Arthur) made about 950 g of thrust on a 3.75-inch prop but overheated and burned the prop hub. On a 9-inch prop it drew too much current and died. The lesson: big props need low-KV motors. The V3115 has published test data, so we could plan currents ahead of time instead of finding the limit by burning parts.</p>
-        <dl><dt>Rejected</dt><dd>Free ODrive M8325s gimbal motors: heavy and too low-KV to spin a prop fast enough.</dd>
-        <dt>Cost</dt><dd>$159.55 for the pair including shipping, our biggest line item.</dd></dl>
-      </div>
-      <div class="card decision">
-        <h4>Gimbal: servos instead of a DC motor and encoder</h4>
-        <p class="chose">Switched the gimbal axes to position servos.</p>
-        <p>The first gimbal's inner axis used an N20 gearmotor with a magnetic encoder. The encoder only counts relative motion, so the axis had to start level every time, and it needed its own driver and control loop. goBILDA servos hold an angle on their own from a single PWM wire, which made wiring and firmware much simpler.</p>
-        <dl><dt>Considered</dt><dd>Dynamixel XL330 smart servos ($43 each) report their real angle, but the cost added up fast for four axes.</dd></dl>
-      </div>
-      <div class="card decision">
-        <h4>Gimbal: back to one axis</h4>
-        <p class="chose">The final car tilts each prop about a single axis.</p>
-        <p>Gimbal v4 had two servo axes per prop. The final design keeps only the main tilt axis across the car, with the prop, motor and inner bar fixed to the ring. <span class="todo">why: weight, complexity, prop clearance, control?</span></p>
-      </div>
-      <div class="card decision">
-        <h4>Steering: linkage instead of rack and pinion</h4>
-        <p class="chose">Two servos and a linkage turn the front wheels.</p>
-        <p>We modeled a rack and pinion, but it didn't save any weight over a linkage and added parts. The firmware mirrors one servo so a single steering angle turns both wheels the same way.</p>
-      </div>
+    <div class="prose">
+      <h3 style="margin-top: 0;">1. Motor Choice</h3>
+      <p>We ran thrust tests with various motor and propeller combinations, testing motors ranging from 1400KV to 700KV to find a motor/propeller combination with around 2 kg of thrust. Our first motor, a 1400KV Flash Hobby Arthur, produced around 1kg of thrust with a 3.75-inch propeller but it overheated and burned out the motor. We tested with various other motors mostly sourced from roboLabs and realized that lower-KV motors were best for producing higher thrust with larger propellers.</p>
+      <p>We also considered using ODrive M8325 gimbal motors that were available to us for free. This would have significantly reduced our costs, however the motors were too heavy and had too low of a KV rating to spin our propellers fast enough.</p>
+      <p>We ultimately chose the V3115 900KV motors because they satisfied our three main conditions: light weight, high thrust, lower current draw, and coming with propellers that were well suited for the motors. The motors also had published test data, allowing us to estimate the expected thrust and current draw before purchasing the motors. At $159.55 for two motors and propellers the motors were our most expensive purchase. However, we believe the cost is justified because of how important thrust was to the overall functionality of our car.</p>
+    </div>
+    <figure class="media narrow" style="max-width: 460px; margin: 20px 0 0;">
+      <img src="media/thrust-test.jpg" alt="Thrust test stand clamped to a workbench with a propeller mounted, labeled">
+      <figcaption>Thrust test stand</figcaption>
+    </figure>
+
+    <div class="prose">
+      <h3>2. One Axis for Gimbal</h3>
+      <p>For our original design, we wanted two axes of rotation for the gimbal, an inner and outer axis. We designed the outer axis to be controlled by a servo and the inner axis by a small DC motor. However, as we continued researching, we realized that the outer axis was more important to the overall functionality of our car, as it was necessary for flipping onto the wall and driving forward/backward. The inner axis was only needed for driving sideways on the wall at sharper angles.</p>
+      <p>We decided to design and assemble both axes but prioritize the functionality of the outer axis. However while testing, we realized that the DC motor did not have enough torque to rotate the inner axis under load. Additionally, because the inner axis was not fully secured, there was a lot of play in the system, causing the drone motor and propeller to move and damaging both the propeller and parts of the 3D-printed structure. We ultimately decided to remove the second axis entirely and replace it with a fixed center piece to avoid further damage. While this limits our ability to steer at large angles, we feel that the increased stability, reliability, and simplicity of the single-axis design outweigh the additional functionality of the second axis.</p>
+    </div>
+    <div class="fig-row" style="max-width: 820px;">
+      <figure class="media"><img src="media/gimbal-damage-1.jpg" alt="Damaged 3D-printed inner-axis bearing mount on the gimbal ring"><figcaption><span class="todo">caption</span></figcaption></figure>
+      <figure class="media"><img src="media/gimbal-damage-2.jpg" alt="Chipped propeller blade tip"><figcaption><span class="todo">caption</span></figcaption></figure>
     </div>
 
-    <div class="tabs-h"><span class="pill">Electrical</span></div>
-    <div class="grid-2">
-      <div class="card decision">
-        <h4>ESCs: DYS 80A instead of T-Motor C80A</h4>
-        <p class="chose">Saved about $98 by switching brands.</p>
-        <p>Our first BOM had T-Motor C80A ESCs at $88 each. The DYS 80A 2–6S ESCs cost $38.80 each and handle the same current. The trade-off is weight: they're noticeably heavier, which costs us thrust margin on the wall.</p>
-        <dl><dt>With more budget</dt><dd>A lighter ESC, or one 4-in-1 drone ESC to save wiring weight.</dd></dl>
-      </div>
-      <div class="card decision">
-        <h4>Power: one buck converter for all 5 V loads</h4>
-        <p class="chose">A single LM2596 at 5.1 V powers the Teensy, the Pi and all the servos.</p>
-        <p>One converter keeps the wiring and weight down, and the ESCs' built-in 5 V outputs stay disconnected to avoid fighting supplies. The limit is about 3 A total. If servo current spikes ever reset the Teensy or Pi, the fix is a second buck just for the servos.</p>
-      </div>
+    <div class="prose">
+      <h3>3. Chassis Design</h3>
+      <p>For our chassis design, we went through multiple iterations and fabrication methods. We started by using ⅛” MDF but realized that it was too flimsy. The chassis was starting to bow under the weight of the battery and was not rigid enough to hold the gimbals steady. We then switched to ¼” MDF, which was significantly sturdier but increased the weight of the chassis to 334 grams. We wanted something lighter and easier to manufacture, as making small design changes required us to find more MDF and recut the entire chassis.</p>
+      <p>We ultimately switched to our current design, which consists of five 3D-printed pieces connected by aluminum bars, creating a sturdy and lightweight chassis weighing 278 grams. This design reduced the weight of our chassis while maintaining structural rigidity. Another benefit was more easily making changes to individual components without having to recut the entire chassis.</p>
+      <p>If we had more time and resources, we would have liked to design and outsource a carbon fiber chassis. However, we were still making changes to other components of our car and did not have enough time to finalize and outsource the design. Using 3D-printed components and aluminum bars was ultimately more cost-effective and gave us more flexibility to continue iterating throughout the design process.</p>
+    </div>
+    <figure class="media" style="max-width: 820px; margin-top: 20px;">
+      <img src="media/chassis-final.jpg" alt="Final chassis: five 3D-printed pieces joined by two aluminum bars">
+      <figcaption>Final chassis</figcaption>
+    </figure>
+
+    <div class="prose">
+      <h3>4. Steering</h3>
+      <p><span class="todo">steering decision</span></p>
     </div>
 
-    <div class="tabs-h"><span class="pill">Software / firmware</span></div>
-    <div class="grid-2">
-      <div class="card decision">
-        <h4>Controller: Teensy 4.0 + Pi Zero 2 W</h4>
-        <p class="chose">Real-time control on a microcontroller, Wi-Fi on a separate board.</p>
-        <p>We started on an Arduino Uno R4 and then a Nano. The Teensy 4.0 is fast and small and has plenty of hardware serial ports. Putting Wi-Fi on a Pi means a dropped connection can't stall the control loop: the Teensy cuts the props by itself if commands stop for 0.5 s.</p>
-        <dl><dt>Considered</dt><dd>Arduino Nano ESP32 (Wi-Fi built in, $12.81) as a single board.</dd></dl>
-      </div>
-      <div class="card decision">
-        <h4>Throttle capped at 40% in software</h4>
-        <p class="chose">Traded thrust headroom for safety and current limits.</p>
-        <p>At full throttle each motor draws about 64 A, far beyond our 30 A kill switch. Capping throttle at 40% keeps the pack current around 16 A while still giving about 1 kg of thrust per motor.</p>
-      </div>
+    <!-- ===== Electrical ===== -->
+    <div class="tabs-h" style="margin-top: 48px;"><span class="pill">Electrical</span></div>
+    <div class="prose">
+      <h3 style="margin-top: 0;">1. Buck Converter over the ESC Battery Eliminator Circuit</h3>
+      <p>Most RC ESCs, including our DYS 80 A ESCs, have a small built-in 5 V power supply called a BEC (battery eliminator circuit). It comes out on the red wire of the ESC's signal plug and is meant to power a receiver and servos, so an RC plane doesn't need a second battery. Our ESCs' BEC is rated for 6 A, so on paper it could have powered everything on our 5 V rail. We decided to use a separate buck converter instead.</p>
+      <p>The main reason is that we wanted the parts that control the car to be independent from the parts that drive the motors. If the Teensy and Pi were powered by an ESC and that ESC overheated or cut out in the middle of a flip, they would shut off with it and we would lose control of the car. With the buck, the Teensy and Pi keep running and can still stop the motors. Keeping them on their own supply also keeps them away from the electrical noise the ESCs make when they switch large currents to the motors.</p>
+      <p>We also wanted to know exactly what voltage we were getting. The Pi needs between 4.75 and 5.25 V, and we set the buck to 5.1 V ourselves. We never confirmed what the ESC's BEC actually puts out, and some ESCs like ours can be switched to 6 V, which would damage the Pi. Finally, two power supplies wired to the same line fight each other and can overheat, so we only wanted one source on the 5 V rail. Because of this, both ESC red wires stay disconnected and taped off.</p>
+
+      <h3>2. Raspberry Pi and Teensy instead of Nano</h3>
+      <p>Our early gimbal prototypes ran on an Arduino Nano, but we outgrew it quickly as the car got more complex. The biggest limit was speed and memory. The Nano runs at 16 MHz with only 2 KB of RAM, and our Teensy 4.0 runs at 600 MHz with 1 MB of RAM and hardware floating point math. That headroom lets the Teensy read the IMU 400 times a second, run the filter that turns those readings into the car's tilt, and update both motors and all four servos without slowing down. Additionally, we could now connect to the car via WiFi with the Pi and no longer had to be tethered to the car with a cable.</p>
     </div>
 
-    <div class="tabs-h"><span class="pill">Overall</span></div>
-    <div class="callout" style="margin-top: 0;">
-      <p><b>Paths we didn't take (and when you might).</b> With more time or money we'd look at a carbon-fiber chassis (we priced 12 mm tube), a double-wishbone suspension so all four wheels stay planted, smart servos with position feedback, a custom PCB in place of perfboard and loose modules, and a learned controller for the thrust vectoring. We started an Isaac Sim model and an initial reinforcement-learning policy as a side project, but a URDF of the final car is still to do.</p>
+    <!-- ===== Software ===== -->
+    <div class="tabs-h" style="margin-top: 48px;"><span class="pill">Software</span></div>
+    <div class="prose">
+      <h3 style="margin-top: 0;">1. Dynamics and Controls over RL</h3>
+      <p>A major choice we had to face was figuring out if we wanted to use some form of reinforcement learning to teach our project how to perform the floor to wall transition or use a controller grounded in a simplified physics model of the system. In the end, we decided to choose to use the dynamics and controls version over using reinforcement learning because of difficulties with performing sim2real and also running inference fast enough on our onboard computer.</p>
+      <p>In order to perform sim2real, the simulated version of our system must to a large degree reflect reality or the model must be trained with enough domain randomization to make it able to adapt to the randomness and differences between reality and the real world. The first approach of making simulation reflect reality requires extensive time spent experimenting and recording data on reality and the second approach requires us to invest time and compute into training a larger network for longer. In either situation, the time investment for a model we cannot one hundred percent verify to work in reality seemed infeasible for our purposes. Furthermore, in order to actually deploy these models in reality and perform inference, we would most likely have to upgrade from our Raspberry Pi Zero 2 W to a standard Raspberry Pi due to memory and compute restrictions.</p>
+      <p>The reasons above made performing reinforcement learning for the ground to wall transition infeasible for our purposes during this project, but there is a deeper reason beyond that as to why we chose to model using hand calculated dynamics and controls for the system. By solving the dynamics of the system we have a more concrete understanding of how exactly the system functions and operates, this evades the “black box” problem of deep learning which can be frightening when working with systems in real life which can potentially lead to dangerous situations.</p>
+
+      <h3>2. Python for Orchestration and C++ for Control Loops</h3>
+      <p>The primary reason we use Python for orchestration on the Pi is simply because it is easy and quick for us to develop with. The Raspberry Pi is a Linux computer, we aren’t locked down to using one language to develop on it, but the computation being performed on the Pi is not so intensive that we need to sacrifice ease of development through Python for faster computation through another language like C++. On the Teensy however, we choose to flash C++ because it’s super built into the microcontroller ecosystem for GPIO pins and has extremely low overhead to run on the board as it is constrained by memory and compute when compared to the Raspberry Pi.</p>
     </div>
-    <p style="margin-top: 16px;"><span class="todo">the biggest overall challenge (for example total mass vs. available thrust) and how it shaped the design</span></p>
   </div>
 </section>
 
