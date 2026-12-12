@@ -95,6 +95,8 @@ class SimpleDashboard:
         ttk.Label(top, text="Control Hz").pack(side="left", padx=(0, 4))
         ttk.Combobox(top, textvariable=self.control_hz, values=("5", "10", "20"),
                      state="readonly", width=3).pack(side="left", padx=(0, 12))
+        self.front_to_wall = tk.BooleanVar(value=True)
+        ttk.Checkbutton(top, text="Front thrust → wall", variable=self.front_to_wall).pack(side="left", padx=(0, 8))
         ttk.Button(top, text="Simulate", command=self.run_simulation).pack(side="left", padx=4)
         ttk.Button(top, text="Simulate IMU +5°", command=self.simulate_current_plus_five).pack(side="left", padx=4)
         ttk.Button(top, text="Replay simulation", command=self.replay_simulation).pack(side="left", padx=4)
@@ -473,6 +475,7 @@ class SimpleDashboard:
         try:
             config = Config(start_angle_deg=float(self.start.get()), end_angle_deg=float(self.target.get()),
                             settling_time=float(self.settling.get()), control_freq=int(self.control_hz.get()),
+                            front_thrust_to_wall=bool(self.front_to_wall.get()),
                             mode="realistic").validate()
         except ValueError as exc:
             messagebox.showerror("Simulation inputs", str(exc)); return

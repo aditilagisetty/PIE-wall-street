@@ -1,8 +1,10 @@
 """
 Pi Bridge: runs on the Raspberry Pi Zero 2 W on the car.
 
-Passes text lines between rig_control.py on the laptop (over Wi-Fi) and the
-Teensy (over UART). The Teensy runs test_rig.ino and reads the Pi on Serial2.
+Passes text lines between the laptop (over Wi-Fi) and the Teensy (over UART).
+For the small wall panel, it also maps each raw IMU pitch sample to the two
+saved servo zeros locally, avoiding laptop GUI and Wi-Fi scheduling jitter.
+The Teensy runs test_rig.ino and reads the Pi on Serial2.
 
     laptop rig_control.py  --SSH tunnel--> pi_bridge.py --UART--> Teensy
                            <--telemetry--                <--------
@@ -43,11 +45,14 @@ Pi commands (handled here, not sent to the Teensy):
 
 import argparse
 import os
+import queue
 import socket
 import subprocess
 import threading
+import time
 
 import serial
+from wall_tracker import WallTracker
 
 UART_PORT = "/dev/serial0"     # the Pi's GPIO14/15 UART
 BAUD = 115200                  # same as test_rig.ino
@@ -61,6 +66,51 @@ class Bridge:
         self.tcp_port = tcp_port
         self.client = None
         self.lock = threading.Lock()
+        self.uart_lock = threading.Lock()
+        self.wall_tracker = None
+        self.latest_armed = False
+        self.last_teensy_telemetry_s = None
+        # Pi -> laptop data goes through this queue and its own thread, so a slow
+        # Wi-Fi link can never stall the UART/control loop. Oldest lines are dropped.
+        self.out_q = queue.Queue(maxsize=200)
+
+    def to_client(self, data):
+        """Never blocks: queue a line for the laptop, dropping the oldest if backed up."""
+        while True:
+            try:
+                self.out_q.put_nowait(data)
+                return
+            except queue.Full:
+                try: self.out_q.get_nowait()
+                except queue.Empty: pass
+
+    def client_sender(self):
+        """Only thread that sends telemetry/messages to the laptop."""
+        while True:
+            data = self.out_q.get()
+            with self.lock:
+                c = self.client
+            if c is None:
+                continue
+            try:
+                c.sendall(data)
+            except OSError:
+                self.drop(c, "send failed")
+
+    def write_uart(self, line):
+        with self.uart_lock:
+            self.uart.write(line)
+
+    def stop_wall(self, reason):
+        with self.lock:
+            was_active = self.wall_tracker is not None
+            self.wall_tracker = None
+            client = self.client
+        if was_active:
+            self.write_uart(b"x\n")
+            print(f"wall tracking STOP: {reason}", flush=True)
+            if client is not None:
+                self.to_client(f"# pi: wall tracking stopped: {reason}\n".encode())
 
     def uart_to_client(self):
         """Teensy -> laptop, line by line (telemetry and messages)."""
@@ -71,22 +121,44 @@ class Bridge:
                 print(f"UART error: {e}; exiting so systemd restarts us", flush=True)
                 os._exit(1)
             if not line:
+                with self.lock:
+                    tracker = self.wall_tracker
+                if tracker is not None and tracker.expired():
+                    self.stop_wall("client heartbeat or IMU stale")
                 continue
+            if line.startswith(b"T,"):
+                received_s = time.monotonic()
+                if self.last_teensy_telemetry_s is not None:
+                    gap_s = received_s - self.last_teensy_telemetry_s
+                    if gap_s > .12:
+                        print(f"Teensy UART telemetry gap: {gap_s*1000:.0f} ms", flush=True)
+                self.last_teensy_telemetry_s = received_s
+                parts = line.decode("ascii", "replace").strip().split(",")
+                if len(parts) >= 16:
+                    self.latest_armed = parts[6] == "1"
+                with self.lock:
+                    tracker = self.wall_tracker
+                if tracker is not None:
+                    try:
+                        if tracker.expired():
+                            raise ValueError("client heartbeat or IMU stale")
+                        if not self.latest_armed and (tracker.rear_pct > 0 or tracker.front_pct > 0):
+                            raise ValueError("Teensy ESC arm lost")
+                        self.write_uart(tracker.command_for_telemetry(line))
+                    except (ValueError, OSError) as error:
+                        self.stop_wall(str(error))
             with self.lock:
                 c = self.client
-            if c is None:
-                continue
-            try:
-                c.sendall(line)
-            except OSError:
-                self.drop(c, "send failed")
+            if c is not None:
+                self.to_client(line)   # never waits on the laptop
 
     def drop(self, c, why):
         with self.lock:
             if self.client is not c:
                 return
             self.client = None
-        self.uart.write(b"x\n")        # props off
+        self.stop_wall("laptop disconnected")
+        self.write_uart(b"x\n")        # props off
         try:
             c.close()
         except OSError:
@@ -107,29 +179,84 @@ class Bridge:
                     if line.strip().startswith(b"!"):
                         self.pi_command(c, line.strip().decode(errors="replace"))
                     else:
-                        self.uart.write(line + b"\n")
+                        if line.strip() == b"x":
+                            self.stop_wall("operator stop")
+                        with self.lock:
+                            wall_active = self.wall_tracker is not None
+                        if wall_active and line.strip().startswith(b"s "):
+                            self.to_client(b"# pi: direct servo commands refused while wall tracking\n")
+                        else:
+                            self.write_uart(line + b"\n")
         except OSError:
             pass
         self.drop(c, "disconnected")
 
     def pi_command(self, c, cmd):
-        """Commands for the Pi, not the Teensy: !shutdown (safe power-off)."""
-        if cmd == "!shutdown":
-            self.uart.write(b"x\n")    # props off first
+        """Pi-local tracking commands and safe power-off."""
+        parts = cmd.split()
+        if parts[:2] == ["!wall", "start"]:
             try:
-                c.sendall(b"# pi: shutting down now. Unplug power when the green light stays off.\n")
+                if len(parts) != 11:
+                    raise ValueError("expected seven calibration numbers, IMU zero, and front mode")
+                if self.latest_armed:
+                    raise ValueError("disarm ESCs before starting wall tracking")
+                tracker = WallTracker(*(float(v) for v in parts[2:9]),
+                                      front_mode=parts[10],
+                                      imu_zero_raw_deg=float(parts[9]))
+                with self.lock:
+                    self.wall_tracker = tracker
+                self.to_client(b"# pi: wall tracking active\n")
+            except ValueError as error:
+                self.to_client(f"# pi: wall tracking refused: {error}\n".encode())
+        elif parts[:2] == ["!wall", "thrust"]:
+            try:
+                if len(parts) != 4:
+                    raise ValueError("expected rear and front ESC percentages")
+                with self.lock:
+                    if self.wall_tracker is None:
+                        raise ValueError("wall tracking is not active")
+                    self.wall_tracker.set_thrust(float(parts[2]), float(parts[3]))
+            except ValueError as error:
+                self.stop_wall(str(error))
+        elif parts[:2] == ["!wall", "pflip"]:
+            try:
+                if len(parts) != 4 + 91:
+                    raise ValueError("expected rear %, ramp s and 91 front % values")
+                with self.lock:
+                    if self.wall_tracker is None:
+                        raise ValueError("wall tracking is not active")
+                    if not self.latest_armed:
+                        raise ValueError("ESCs are not armed")
+                    self.wall_tracker.set_pflip(float(parts[2]), float(parts[3]),
+                                                [float(v) for v in parts[4:]])
+                self.to_client(b"# pi: pflip active\n")
+                print("P flip-up started", flush=True)
+            except ValueError as error:
+                self.stop_wall(str(error))
+        elif parts == ["!wall", "heartbeat"]:
+            with self.lock:
+                if self.wall_tracker is not None:
+                    self.wall_tracker.heartbeat()
+        elif parts == ["!wall", "stop"]:
+            self.stop_wall("operator stop")
+        if cmd == "!shutdown":
+            self.stop_wall("Pi shutdown")
+            self.write_uart(b"x\n")    # props off first
+            try:
+                self.to_client(b"# pi: shutting down now. Unplug power when the green light stays off.\n")
             except OSError:
                 pass
             print("shutdown requested by the laptop", flush=True)
             subprocess.Popen(["sudo", "-n", "/usr/sbin/shutdown", "now"])
-        else:
+        elif parts[:1] != ["!wall"]:
             try:
-                c.sendall(f"# pi: unknown command {cmd} (try !shutdown)\n".encode())
+                self.to_client(f"# pi: unknown command {cmd} (try !shutdown)\n".encode())
             except OSError:
                 pass
 
     def serve(self):
         threading.Thread(target=self.uart_to_client, daemon=True).start()
+        threading.Thread(target=self.client_sender, daemon=True).start()
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind((TCP_BIND, self.tcp_port))
@@ -142,8 +269,12 @@ class Bridge:
             c.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
             with self.lock:
                 old, self.client = self.client, c
+            while True:                      # don't replay stale lines to a new laptop
+                try: self.out_q.get_nowait()
+                except queue.Empty: break
             if old is not None:
-                self.uart.write(b"x\n")
+                self.stop_wall("new laptop connection")
+                self.write_uart(b"x\n")
                 try:
                     old.close()
                 except OSError:

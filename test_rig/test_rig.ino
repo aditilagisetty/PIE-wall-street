@@ -16,8 +16,8 @@
  * Motors: T-Motor V3115 900KV. Very strong! Clamp the rig down and start slow.
  *
  * Wiring for this two-servo build:
- *   ESC 1 signal -> Teensy 2    ESC 2 signal -> Teensy 3   (props plug into the ESCs)
- *   Gimbal 1 servo signal -> Teensy 4; gimbal 2 signal -> Teensy 5.
+ *   Rear ESC signal -> Teensy 12   Front ESC signal -> Teensy 11
+ *   Rear gimbal servo signal -> Teensy 1; front gimbal servo signal -> Teensy 0.
  *   Power the servos from a suitable external 5-7.4 V supply and share GND
  *   with the Teensy. No PCA9685 servo driver is used.
  *   I2C bus 1 (Wire1, SDA1 17 / SCL1 16, 400 kHz): ICM45686 IMU
@@ -58,10 +58,12 @@
  * its motion. Same angle in = both props tilt the same way.
  *
  * Safety:
- *   - ESC pins 2/3 produce no PWM until an explicit arm command.
+ *   - ESC pins 12/11 produce no PWM until an explicit arm command.
  *   - Props stop if no command comes for 0.5 s (app crashed, cable out,
  *     Wi-Fi dropped).
  *   - Throttle and gimbals glide smoothly to new values. STOP is instant.
+ *   - STOP sends the 1000 us motor-off pulse at once, then removes the
+ *     ESC signal after 1 s.
  *
  * Sends back 20 times a second:
  *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,steering,axis2 g1,axis2 g2,
@@ -94,8 +96,8 @@ const float GIMBAL_LIMIT_DEG = 270.0;   // relative to saved zero; pulse still l
 // Smoothing: how fast the gimbals glide to a new angle.
 // SMOOTH_S = how soft the start/stop is (bigger = softer, slower)
 // SPEED = top speed (degrees per second)
-const float GIMBAL_SMOOTH_S = 0.15;
-const float GIMBAL_SPEED_DEG_PER_S = 120.0;
+const float GIMBAL_SMOOTH_S = 0.06;
+const float GIMBAL_SPEED_DEG_PER_S = 200.0;
 
 // Same for throttle
 const float THROTTLE_SMOOTH_S = 0.2;
@@ -121,8 +123,8 @@ const float STEER_SPEED_DEG_PER_S = 180.0;
 
 // Pins
 
-const int ESC_PINS[2]    = {2, 3};
-const int GIMBAL_PINS[2] = {4, 5};
+const int ESC_PINS[2]    = {12, 11};  // rear, front
+const int GIMBAL_PINS[2] = {1, 0};    // rear, front
 
 // IMU (ICM-45686)
 const uint16_t IMU_ODR_HZ      = 400;   // samples per second
@@ -175,6 +177,12 @@ float throttle[2]       = {0, 0};      // throttle right now (ramping up to targ
 bool armed = false;
 bool servoOnlyMode = false;              // set by v; reset only on Teensy reboot
 unsigned long lastCommandMs = 0;
+// On STOP the ESCs first get the 1000 us "motor off" pulse (obeyed at once),
+// then the signal is removed after STOP_HOLD_MS. Removing the signal alone
+// leaves the motor at its last throttle until the ESC's own failsafe kicks in.
+const unsigned long STOP_HOLD_MS = 1000;
+bool stopHolding = false;
+unsigned long stopHoldStartMs = 0;
 unsigned long lastLoopMs = 0;
 unsigned long lastTelemetryMs = 0;
 
@@ -460,8 +468,17 @@ void computeAngles() {
   float y0[4] = {cosf(-imuYaw0 / 2), 0, 0, sinf(-imuYaw0 / 2)};  // yaw zero
   quatMul(y0, c, o);
   float sp = constrain(2 * (o[0]*o[2] - o[3]*o[1]), -1.0f, 1.0f);
+  float cp = 1 - 2 * (o[1]*o[1] + o[2]*o[2]);
   imuRoll  = atan2f(2 * (o[0]*o[1] + o[2]*o[3]), 1 - 2 * (o[1]*o[1] + o[2]*o[2])) * RAD_TO_DEG;
-  imuPitch = -asinf(sp) * RAD_TO_DEG;                           // + = nose up
+  // asin folds back after 90 degrees. atan2 keeps pitch increasing through
+  // vertical; its cosine term is the body-up/world-up component, independent
+  // of yaw. The tested contact range stays well inside the +/-180 branch cut.
+  float pitch = atan2f(-sp, cp) * RAD_TO_DEG;                  // + = nose up
+  if (isfinite(imuPitch)) {
+    while (pitch - imuPitch > 180.0f) pitch -= 360.0f;
+    while (pitch - imuPitch < -180.0f) pitch += 360.0f;
+  }
+  imuPitch = pitch;
   imuYaw   = atan2f(2 * (o[0]*o[3] + o[1]*o[2]), 1 - 2 * (o[2]*o[2] + o[3]*o[3])) * RAD_TO_DEG;
 }
 
@@ -528,10 +545,10 @@ void disarm(const __FlashStringHelper *why) {
   armed = false;
   for (int i = 0; i < 2; i++) { throttle[i] = 0; throttleTarget[i] = 0; }
   if (wasArmed) {
-    for (int i = 0; i < 2; i++) {
-      analogWrite(ESC_PINS[i], 0);
-      pinMode(ESC_PINS[i], INPUT);  // no PWM when disarmed
-    }
+    uint32_t offDuty = ((uint32_t)ESC_MIN_US * 65535 + 10000) / 20000;
+    for (int i = 0; i < 2; i++) analogWrite(ESC_PINS[i], offDuty);  // motor off now
+    stopHolding = true;
+    stopHoldStartMs = millis();
   }
   if (wasArmed) { out.print(F("# DISARMED: ")); out.println(why); }
 }
@@ -645,6 +662,19 @@ void handleLine(char *line) {
       }
     }
     lastCommandMs = millis();
+  } else if (c == 'p') {
+    // Timing probe. The bridge forwards lines in order, so this reply proves
+    // that the preceding actuator command was parsed. It is not a heartbeat.
+    char *end;
+    unsigned long sequence = strtoul(line + 1, &end, 10);
+    if (end == line + 1 || (*end != '\0' && *end != ' ')) {
+      out.println(F("# timing probe expects a sequence number"));
+    } else {
+      out.print(F("# timing ack "));
+      out.print(sequence);
+      out.print(' ');
+      out.println(micros());
+    }
   } else if (c == 'a') {
     if (servoOnlyMode) {
       out.println(F("# servo-only mode: ESC arm refused until reboot"));
@@ -653,6 +683,7 @@ void handleLine(char *line) {
     } else {
       analogWriteResolution(16);
       for (int i = 0; i < 2; i++) analogWriteFrequency(ESC_PINS[i], 50);
+      stopHolding = false;
       armed = true;
       writeEscs();  // 1000 us only after explicit arm
       lastCommandMs = millis();
@@ -826,6 +857,15 @@ void loop() {
   // Safety: stop if the laptop goes quiet
   if (armed && now - lastCommandMs > COMMAND_TIMEOUT_MS) {
     disarm(F("no command for 0.5 s"));
+  }
+
+  // After the STOP hold, remove the ESC signal entirely (no PWM when disarmed)
+  if (stopHolding && !armed && now - stopHoldStartMs >= STOP_HOLD_MS) {
+    for (int i = 0; i < 2; i++) {
+      analogWrite(ESC_PINS[i], 0);
+      pinMode(ESC_PINS[i], INPUT);
+    }
+    stopHolding = false;
   }
 
   rampThrottle(dtS);

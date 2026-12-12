@@ -37,6 +37,18 @@ def parse_telemetry_line(line, received_monotonic_ns=None):
     return sample
 
 
+def parse_timing_ack(line, received_monotonic_ns=None):
+    """Teensy receipt proof; host receive time is an upper bound, not one-way latency."""
+    parts = line.strip().split()
+    if len(parts) != 5 or parts[:3] != ["#", "timing", "ack"]:
+        raise ValueError("Invalid timing acknowledgement")
+    sequence, teensy_us = int(parts[3]), int(parts[4])
+    if sequence < 0 or not 0 <= teensy_us <= 0xFFFFFFFF:
+        raise ValueError("Invalid timing acknowledgement values")
+    return (sequence, teensy_us,
+            time.monotonic_ns() if received_monotonic_ns is None else received_monotonic_ns)
+
+
 @dataclass
 class ServoCalibration:
     reference_pulse_us: float = 0.0  # pulse at the operator's clicked reference pose
@@ -102,7 +114,7 @@ def measured_slope_from_down_pose(reference_pulse_us, down_pulse_us, direction, 
 class HardwareCalibration:
     rear: ServoCalibration
     front: ServoCalibration
-    firmware_speed_deg_s: float = 120.0  # current test_rig.ino glide limit
+    firmware_speed_deg_s: float = 200.0  # flashed test_rig.ino glide limit
     initialized: bool = False  # never persisted as authorized
 
     def validate(self, c, firmware_zeros=None):
@@ -125,7 +137,7 @@ class HardwareCalibration:
     def load(cls, path):
         data = json.loads(Path(path).read_text())
         return cls(ServoCalibration(**data["rear"]), ServoCalibration(**data["front"]),
-                   float(data.get("firmware_speed_deg_s", 120.0)))
+                   float(data.get("firmware_speed_deg_s", 200.0)))
 
 
 def physical_to_firmware(angle_deg, cal, c, firmware_direction):
@@ -209,30 +221,43 @@ class PiLink:
         self.servo_only = servo_only
         self.ssh = None
         self.sock = None
+        self.local_port = None
         self.lock = threading.Lock()
         self.last_rx = 0.0
         self.latest = None
         self.telemetry_queue = queue.Queue(maxsize=2048)
+        self.timing_queue = queue.Queue(maxsize=256)
         self.zeros = None
         self.zero_version = 0
         self.servo_only_confirmed = False
         self.last_arm_refusal = ""
+        self.wall_tracking_confirmed = False
+        self.wall_tracking_error = ""
+        self.pflip_confirmed = False
         self.errors = queue.Queue(maxsize=20)
         self.closed = True
 
     def connect(self):
         if not self.closed:
             return
+        # Each dashboard instance needs its own forwarding port. A previous
+        # dashboard can leave 8765 occupied even though the Pi is reachable.
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            self.local_port = reservation.getsockname()[1]
         self.ssh = subprocess.Popen(["ssh", "-N", "-o", "BatchMode=yes",
                                      "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=5",
-                                     "-L", f"127.0.0.1:{self.port}:127.0.0.1:{self.port}", self.ssh_host],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                     "-o", "ConnectTimeout=5",
+                                     "-L", f"127.0.0.1:{self.local_port}:127.0.0.1:{self.port}", self.ssh_host],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             if self.ssh.poll() is not None:
-                raise HardwareError("SSH tunnel exited; check the Pi SSH alias and bridge service")
+                detail = self.ssh.stderr.read().decode("utf-8", "replace").strip()
+                self.disconnect()
+                raise HardwareError(f"SSH tunnel failed: {detail or 'check the Pi SSH alias and bridge service'}")
             try:
-                self.sock = socket.create_connection(("127.0.0.1", self.port), timeout=.25)
+                self.sock = socket.create_connection(("127.0.0.1", self.local_port), timeout=.25)
                 break
             except OSError:
                 time.sleep(.1)
@@ -285,6 +310,24 @@ class PiLink:
                     except ValueError:
                         pass
                 elif line.startswith("#"):
+                    if line.startswith("# timing ack "):
+                        try:
+                            ack = parse_timing_ack(line)
+                            try: self.timing_queue.put_nowait(ack)
+                            except queue.Full: pass
+                        except ValueError:
+                            pass
+                    if line.startswith("# pi: pflip active"):
+                        self.pflip_confirmed = True
+                    if line.startswith("# pi: wall tracking active"):
+                        self.wall_tracking_confirmed = True
+                        self.wall_tracking_error = ""
+                    elif line.startswith("# pi: wall tracking stopped:"):
+                        self.wall_tracking_confirmed = False
+                        self.wall_tracking_error = line.split(":", 2)[-1].strip()
+                    elif line.startswith("# pi: wall tracking refused:"):
+                        self.wall_tracking_confirmed = False
+                        self.wall_tracking_error = line.split(":", 2)[-1].strip()
                     if line.startswith("# servo-only mode active:"):
                         self.servo_only_confirmed = True
                     if "arm refused" in line.lower() or line.startswith("# not armed:"):
@@ -308,7 +351,63 @@ class PiLink:
             raise HardwareError(f"Pi bridge write failed: {error}") from error
 
     def send_stop(self):
+        self.wall_tracking_confirmed = False
         self._send("x")
+
+    def send_timing_probe(self, sequence):
+        """Ask Teensy to acknowledge all earlier UART commands; no actuator effect."""
+        if not isinstance(sequence, int) or not 0 <= sequence <= 0xFFFFFFFF:
+            raise ValueError("Timing sequence must be a uint32")
+        self._send(f"p {sequence}")
+
+    def start_wall_tracking(self, rear_zero_us, front_zero_us, rear_wall_us,
+                            front_wall_us, front_down_us, rear_fw_zero, front_fw_zero, front_mode="staged",
+                            imu_zero_raw_deg=0.0):
+        self.assert_telemetry()
+        if self.latest["armed"]:
+            raise HardwareError("Disarm ESCs before starting wall tracking")
+        self.wall_tracking_confirmed = False
+        self.wall_tracking_error = ""
+        values = (rear_zero_us, front_zero_us, rear_wall_us, front_wall_us,
+                  0.0 if front_down_us is None else front_down_us,
+                  rear_fw_zero, front_fw_zero, imu_zero_raw_deg)
+        if not all(math.isfinite(v) for v in values):
+            raise HardwareError("Invalid wall-tracking calibration")
+        if front_mode not in ("staged", "both_wall"):
+            raise HardwareError("Unknown front-servo mode")
+        self._send("!wall start " + " ".join(f"{v:.8f}" for v in values) + " " + front_mode)
+        deadline = time.monotonic() + .7
+        while time.monotonic() < deadline:
+            if self.wall_tracking_confirmed:
+                return
+            if self.wall_tracking_error:
+                raise HardwareError(self.wall_tracking_error)
+            time.sleep(.01)
+        raise HardwareError("Pi did not confirm wall tracking; update Pi bridge")
+
+    def start_pflip(self, rear_pct, ramp_s, front_table_pct):
+        """Hand the angle->thrust table to the Pi; it then sets thrust on every IMU sample."""
+        if not self.wall_tracking_confirmed:
+            raise HardwareError("Pi wall tracking is not active")
+        values = [float(rear_pct)] + [float(v) for v in front_table_pct]
+        if len(front_table_pct) != 91 or not all(math.isfinite(v) and 0 <= v <= 100 for v in values):
+            raise HardwareError("P flip-up table must be 91 ESC percentages in 0–100")
+        if not (math.isfinite(ramp_s) and 0 < ramp_s <= 10):
+            raise HardwareError("P flip-up ramp must be 0–10 s")
+        self.pflip_confirmed = False
+        self._send(f"!wall pflip {rear_pct:.4f} {ramp_s:.3f} " + " ".join(f"{v:.4f}" for v in front_table_pct))
+
+    def wall_heartbeat(self):
+        if not self.wall_tracking_confirmed:
+            raise HardwareError(f"Pi wall tracking stopped: {self.wall_tracking_error}")
+        self._send("!wall heartbeat")
+
+    def set_wall_thrust(self, rear_pct, front_pct):
+        if not self.wall_tracking_confirmed:
+            raise HardwareError("Pi wall tracking is not active")
+        if not all(math.isfinite(v) and 0 <= v <= 100 for v in (rear_pct, front_pct)):
+            raise HardwareError("ESC percentage must be 0–100")
+        self._send(f"!wall thrust {rear_pct:.4f} {front_pct:.4f}")
 
     def capture_servo_zeros(self):
         """Save both current firmware-commanded poses as EEPROM zeros via existing Z command."""
@@ -358,6 +457,7 @@ class PiLink:
             try: self.ssh.wait(timeout=1)
             except subprocess.TimeoutExpired: self.ssh.kill()
         self.sock, self.ssh = None, None
+        self.local_port = None
 
 
 class PoweredPiLink(PiLink):

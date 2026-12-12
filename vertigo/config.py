@@ -17,6 +17,7 @@ class Config:
     servo_min_deg: float = 0.0
     servo_max_deg: float = 270.0
     thrust_offset: float = -math.pi
+    front_thrust_to_wall: bool = False  # constrain front thrust to world +x
     start_angle_deg: float = 40.0
     end_angle_deg: float = 45.0
     settling_time: float = 1.0

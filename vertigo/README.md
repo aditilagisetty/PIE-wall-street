@@ -1,12 +1,100 @@
 # VertiGo local simulation, live control, and servo playback
 
+## Simple IMU wall-tracking dashboard
+
+Run `.venv/bin/python -m vertigo dashboard`. This opens one small panel with
+two servo PWM sliders, two persistent **Save zero** buttons, a **Zero IMU**
+button, live IMU pitch,
+**Flip-up**, **Both toward wall**, **Arm motors**, two manual thrust sliders,
+and **STOP**.
+Use **Connect**, point each motor physically up with the chassis flat using
+its PWM slider, and save each zero. The two pulse widths persist in
+`wall_servo_zeros.json` and load automatically next time. PWM is fixed at
+50 Hz; the slider value is **pulse width in microseconds**, not frequency.
+With the chassis at the position you want to call 0°, click **Zero IMU** while
+tracking is stopped and the ESCs are disarmed. The raw pitch offset persists
+in `wall_imu_zero.json`; the panel and Pi use `saved offset - raw pitch` in
+both tracking modes. With no saved offset, raw pitch is used directly.
+Angles from −10° to 0° hold the 0° servo targets, and 90° to 100° hold the
+90° targets. Angles below −10° or above 100° stop tracking.
+The rear PWM slider is limited to at most 5° clockwise from its saved
+up-facing zero; counterclockwise travel remains available within the pulse
+range. This limit uses the saved rear pulse-to-angle calibration.
+The two thrust sliders command the rear ESC on Teensy pin 12 and front ESC
+on pin 11. The rear and front servos use Teensy pins 1 and 0 respectively.
+
+**Flip-up** and **Both toward wall** start the two tracking modes directly,
+using the saved zero and pulse mappings on the Pi. The Pi uses
+each fresh Teensy raw IMU pitch sample and sends servo commands over its local
+UART at the existing 20 Hz telemetry rate. The rear follows its wall-thrust
+rule in both modes. **Both toward wall** restores the original behavior;
+**Flip-up** uses the front transition. Press **STOP** before switching modes.
+The front servo needs only its saved up-facing and down-facing pulse widths.
+Their midpoint is the 90° pose with the chassis flat. **Both
+toward wall** applies `90° - chassis_angle` from the up mark throughout,
+so chassis pitch plus the front motor's chassis-relative angle stays fixed.
+**Flip-up** starts at the down-facing mark at chassis 0°, moves to the
+wall-facing target by chassis 30°, then keeps that world-facing angle for
+the remainder. The target is continuous at 30°. Tracking alone
+leaves the ESCs disarmed. **Arm motors** explicitly
+arms both ESCs with a three-second minimum-pulse hold, after which the two
+manual thrust sliders become active. **STOP** disarms both ESCs. Servo
+positions and thrust values are commands/bench estimates, not measured
+feedback. If the laptop heartbeat or IMU stream stops, the Pi sends STOP;
+the Teensy also has a 0.5-second command watchdog. This panel does not run
+the mathematical chassis controller.
+The two manual thrust sliders use the supplied December 1 ramp-up CSV,
+aggregated across repeated PWM samples with a monotone fit. They reach about
+25.10 N at 1600 µs, within the measured 1000–1603 µs range, without
+extrapolation. The simulation and automatic controller retain the 14.715 N
+per-motor limit. The ramp CSV has no motor identity, so both manual sliders
+use the same bench curve until separate motor data are available.
+
+The flashed Teensy firmware permits 200°/s commanded gimbal motion with
+shorter smoothing. Actual loaded motion may be slower.
+
+The older simulation and playback interface remains available with
+`.venv/bin/python -m vertigo full-dashboard`.
+
+## Front-pivot test panel
+
+For the rear-axle inertia experiment, launch the small panel instead of the
+full dashboard:
+
+```bash
+cd ~/Documents/wall_street_outer_axis_only
+.venv/bin/python -m vertigo front-pivot
+```
+
+It has front motor-facing angle and front thrust sliders plus live IMU pitch
+and pitch-rate readouts. The front angle is chassis-relative and uses the saved
+servo mapping; **270° motor-facing gives +90° thrust relative to the chassis**.
+Connect while disarmed, position the front servo, then click **Arm front motor**.
+The slider stays disabled through a three-second minimum-pulse hold. **Stop**
+disarms. Each stop saves raw IMU and command telemetry to
+`experiments/front_pivot_*.csv`, numeric estimates to a matching
+`*_analysis.csv`, and four plots to `*_plots.png`. The plots show estimated
+front thrust and gyro-derived angular acceleration over time, thrust versus
+angular acceleration, and modeled rear-pivot net torque versus angular
+acceleration. The plotted acceleration uses a 0.3-second local fit to the
+gyro rate. Net torque includes front thrust and gravity; it omits pivot
+friction. The torque-versus-acceleration slope can suggest an **apparent**
+rear-pivot inertia only if the axle is fixed, the robot rotates, and the test
+covers multiple thrust levels. Do not treat it as a measured inertia without
+checking thrust calibration and pivot friction.
+
+The current Teensy firmware arms both ESC channels together. This panel always
+sends the rear channel its 1000 µs minimum, but for a true front-prop-only test
+disconnect rear motor power before arming. Neither servo position nor thrust
+has physical feedback in this setup.
+
 ## Live IMU controller and manual motor check
 
 Launch the laptop application:
 
 ```bash
 cd ~/Documents/wall_street_outer_axis_only
-.venv/bin/python -m vertigo dashboard
+.venv/bin/python -m vertigo full-dashboard
 ```
 
 **Live controller:** Select **Live controller**, then **Connect robot**. Set and
@@ -63,7 +151,7 @@ From the `wall_street_outer_axis_only` worktree on the laptop:
 cd /home/prem/Documents/wall_street_outer_axis_only
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-vertigo.txt
-.venv/bin/python -m vertigo dashboard
+.venv/bin/python -m vertigo full-dashboard
 ```
 
 On Debian/Ubuntu, install `python3-tk` with the system package manager if Tk

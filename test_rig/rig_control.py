@@ -63,7 +63,7 @@ Props and the two directly driven gimbals each have three sliders.
     "Prop 1" / "Prop 2" or "Gimbal 1" / "Gimbal 2" set just that one.
     Same angle = both props tilt the same way. The Teensy flips gimbal 2
     for you, since it's mounted on the other side of the car.
-    Gimbal 1 is on Teensy pin 4 and gimbal 2 is on pin 5. No inner-axis or
+    Rear gimbal is on Teensy pin 1 and front gimbal is on pin 0. No inner-axis or
     steering servos are connected in this build.
 To go to an exact value, type it in the box next to the slider and press
 Enter (or Set). The Teensy glides there smoothly; it never jumps.
@@ -392,7 +392,7 @@ class App:
         self.connect_btn = ttk.Button(top, text="Connect", command=self.toggle_connect)
         self.connect_btn.pack(side="left", padx=4)
 
-        ttk.Label(self.root, text="Direct servo outputs: gimbal 1 = Teensy pin 4, gimbal 2 = pin 5. Inner axis and steering are not connected.",
+        ttk.Label(self.root, text="Direct servo outputs: rear gimbal = Teensy pin 1, front gimbal = pin 0. Inner axis and steering are not connected.",
                   padding=(6, 2)).pack(anchor="w")
 
         self.stop_btn = tk.Button(top, text="STOP  (Space)", bg="#c62828", fg="white",

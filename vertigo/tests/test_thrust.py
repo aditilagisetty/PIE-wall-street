@@ -15,6 +15,7 @@ from vertigo.tests.test_hardware import calibration
 
 
 BENCH = Path(__file__).parents[1] / "esc_bench_shared.csv"
+RAMP = Path(__file__).parents[1] / "thrust_vs_pwm_dec01_ramp_up.csv"
 
 
 def test_shared_bench_curve_inverts_thrust_to_esc_pulse_with_hard_cap():
@@ -24,10 +25,27 @@ def test_shared_bench_curve_inverts_thrust_to_esc_pulse_with_hard_cap():
     assert curves.rear.pulse_for_thrust(HARD_MAX_THRUST_N) < 1435
     with pytest.raises(ValueError, match="14.715"):
         curves.front.pulse_for_thrust(15)
+    assert curves.front.pulse_for_manual_bench_thrust(curves.front.thrust_N[-1]) == pytest.approx(1435)
+    with pytest.raises(ValueError, match="only covers"):
+        curves.front.pulse_for_manual_bench_thrust(curves.front.thrust_N[-1] + .01)
     traj = simulate(Config(duration=.2))
     commands = curves.commands_for_trajectory(traj)
     assert len(commands) == len(traj.controls["time"])
     assert all(1000 <= pulse <= 2000 for pair in commands for pulse in pair)
+
+
+def test_new_ramp_curve_expands_manual_only_to_measured_range():
+    curves = MotorCurves.shared_ramp(RAMP)
+    curve = curves.front
+    assert curve.pulse_us[0] == 1000
+    assert curve.pulse_us[-1] <= 1603
+    assert 24.9 < curve.thrust_N[-1] < 25.3
+    assert np.all(np.diff(curve.thrust_N) > 0)
+    assert curve.pulse_for_manual_bench_thrust(curve.thrust_N[-1]) <= 1603
+    with pytest.raises(ValueError, match="only covers"):
+        curve.pulse_for_manual_bench_thrust(curve.thrust_N[-1] + .1)
+    with pytest.raises(ValueError, match="14.715"):
+        curve.pulse_for_thrust(20)
 
 
 def test_powered_transport_requires_arm_and_maps_pulse_to_percent():

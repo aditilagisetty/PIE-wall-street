@@ -33,6 +33,13 @@ def actuator_bounds(theta, c, actual_inputs=None, enforce_servo_rate=True):
     angle_upper = min(c.servo_max, wall_upper)
     lower = np.array([0.0, angle_lower, 0.0, angle_lower])
     upper = np.array([1.0, angle_upper, 1.0, angle_upper])
+    if c.front_thrust_to_wall:
+        # beta_front = theta + servo_angle + thrust_offset = 0.
+        # The optimized variable is the physical motor-facing servo angle.
+        front_angle = -theta - c.thrust_offset
+        if not angle_lower - 1e-9 <= front_angle <= angle_upper + 1e-9:
+            raise AllocationFailure("Front wall-facing thrust pose exceeds servo travel")
+        lower[3] = upper[3] = front_angle
     if actual_inputs is not None and enforce_servo_rate:
         max_delta = c.servo_speed * c.control_dt
         lower[[1, 3]] = np.maximum(lower[[1, 3]], actual_inputs[[1, 3]] - max_delta)

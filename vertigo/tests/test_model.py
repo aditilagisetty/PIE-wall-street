@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from vertigo.config import Config
 from vertigo.analytical_model import geometry, geometry_derivatives, model
 from vertigo.controller import Controller, actuator_bounds, gains, ideal_response
@@ -45,6 +46,14 @@ def test_reversed_thrust_and_virtual_work_reactions():
     # Physical orientation is +180°, actual thrust is 0° toward the wall.
     assert np.isclose(np.cos(theta + u[1] - np.pi), 1)
     assert np.isclose(np.sin(theta + u[1] - np.pi), 0, atol=1e-12)
+
+
+def test_front_thrust_wall_lock_tracks_chassis_pitch():
+    c = Config(front_thrust_to_wall=True)
+    for chassis_deg, expected_servo_deg in ((0, 180), (40, 140), (45, 135), (80, 100)):
+        lo, hi = actuator_bounds(np.radians(chassis_deg), c, enforce_servo_rate=False)
+        assert np.degrees(lo[3]) == np.degrees(hi[3]) == pytest.approx(expected_servo_deg)
+        assert np.isclose(np.radians(chassis_deg) + lo[3] + c.thrust_offset, 0)
 
 
 def test_gains_ideal_settling_and_servo_bounds():

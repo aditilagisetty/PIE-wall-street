@@ -53,8 +53,9 @@ def test_trajectory_rate_validation():
     with pytest.raises(HardwareError, match="Simulation expects"):
         validate_trajectory(t, c)
     rated_speed = simulate(Config(duration=.2, servo_speed_deg_s=240))
+    c = calibration(); c.firmware_speed_deg_s = 120
     with pytest.raises(HardwareError, match="Simulation expects"):
-        validate_trajectory(rated_speed, calibration())
+        validate_trajectory(rated_speed, c)
 
 
 def test_measured_servo_mapping_overrides_nominal_300_degree_assumption():

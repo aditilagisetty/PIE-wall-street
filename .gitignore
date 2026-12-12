@@ -3,6 +3,10 @@ experiments/
 vertigo/calibration.json
 vertigo/servo_pulses.json
 vertigo/imu_reference.json
+vertigo/wall_servo_zeros.json
+vertigo/wall_imu_zero.json
+vertigo/drive_poses.json
+vertigo/logs/
 .venv/
 
 # Python
