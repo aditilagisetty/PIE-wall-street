@@ -201,7 +201,7 @@ function render() {
     $('#forward-text').textContent = `Forward motor: ${fwd}. Back motor: ${fwd === 'rear' ? 'front' : 'rear'}.`;
     $('#trim-0').textContent = s.steer_zero ? `${s.steer_zero[0].toFixed(1)}°` : '--';
     $('#trim-1').textContent = s.steer_zero ? `${s.steer_zero[1].toFixed(1)}°` : '--';
-    $('#steer-limit-text').textContent = `Full stick = ${s.steer_limit.toFixed(1)}° turn (inner wheel at the Teensy's wheel limit).`;
+    $('#steer-limit-text').textContent = `Full stick = ${s.steer_limit.toFixed(1)}° turn (outer wheel at the Teensy's wheel limit).`;
   }
   renderSticks();
 }

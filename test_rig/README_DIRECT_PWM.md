@@ -17,7 +17,7 @@ The PCA9685 is not used. Supply servo power separately and connect its ground
 to Teensy ground. The servo signal is 500–2500 µs for the regular goBILDA
 2000 Series 300° position servo. The inner-axis outputs in the upstream sketch
 have no physical outputs in this build. The two steering servos (Vigor and
-Futaba S3103) take 1000–2000 µs; the firmware computes a separate Ackermann
+Futaba S3103) take 1000–2000 µs; the firmware computes a separate (reverse Ackermann)
 angle for each front wheel. Set `WHEELBASE_MM`, `TRACK_MM`, `STEER_DIR` and
 `STEER_US_PER_DEG` in `test_rig.ino` before driving (see `pi_bridge/RC_CONTROLLER.md`).
 

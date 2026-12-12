@@ -2,7 +2,7 @@
  * Test Rig: two props + two directly driven gimbal servos + IMU
  *
  * Controls 2 props, one gimbal servo per prop, and two front steering
- * servos (one per front wheel, Ackermann geometry). Inner-axis commands
+ * servos (one per front wheel, reverse Ackermann). Inner-axis commands
  * remain in the serial protocol but have no output in this build.
  * Board: Teensy 4.0. Wiring for this build: README_DIRECT_PWM.md.
  *
@@ -33,8 +33,8 @@
  *                   gimbal 1 axis 2, gimbal 2 axis 2
  *                   (the last 3 are optional; leave them off and they stay put)
  *                   steering = turn angle of the car's center line, degrees,
- *                   + = turn left. Each front wheel gets its own Ackermann
- *                   angle from it (inner wheel turns more, see WHEELBASE_MM).
+ *                   + = turn left. Each front wheel gets its own angle from
+ *                   it (outer wheel turns more, see REVERSE_ACKERMANN).
  *   a             arm the props (throttle must be 0)
  *   v               servo-only lock for this boot; disarm and refuse ESC arm
  *   x               STOP
@@ -124,8 +124,9 @@ const float AXIS2_LIMIT_DEG = 150.0;
 
 // Steering: two front-wheel servos, index 0 = left wheel (pin 4), 1 = right wheel (pin 5).
 // The "s" command's steering number is the turn angle of the car's center line
-// (+ = left). Each wheel gets its own Ackermann angle so both wheels roll
-// around the same turn center: the inner wheel turns more than the outer one.
+// (+ = left). Each wheel gets its own angle. Normal Ackermann turns the inner
+// wheel more so both roll around the same turn center; REVERSE_ACKERMANN swaps
+// the two angles so the outer wheel turns more.
 const int STEER_PINS[2] = {4, 5};        // left, right
 // 1 = positive servo degrees turn this wheel to the LEFT, -1 = to the right.
 // Check with a small left turn and flip the sign of a wheel that goes the wrong way.
@@ -147,6 +148,8 @@ const float STEER_ZERO_LIMIT_DEG = 60.0; // biggest steering trim (pulse still h
 const float WHEELBASE_MM = 481.0;        // 18.937 in, from vertigo/config.py L
 const float TRACK_MM = 250.0;            // placeholder, measure on the car
 const float WHEEL_LIMIT_DEG = 35.0;      // most either wheel may turn (linkage limit)
+// true: the OUTER wheel turns more (reverse Ackermann). false: the inner wheel does.
+const bool  REVERSE_ACKERMANN = true;
 const float STEER_SMOOTH_S = 0.1;
 const float STEER_SPEED_DEG_PER_S = 180.0;
 
@@ -327,20 +330,23 @@ void writeAxis2() {
 // Ackermann: the car turns around a point on the rear axle line. For a
 // center-line angle `center` (+ = left), that point is R = WHEELBASE / tan(center)
 // from the car's middle. Each front wheel points at it, so the inner wheel
-// (closer to the point) turns more. out[0] = left wheel, out[1] = right wheel,
-// both in degrees, + = toward the left.
+// (closer to the point) turns more. With REVERSE_ACKERMANN the two angles are
+// swapped, so the outer wheel gets the bigger one.
+// out[0] = left wheel, out[1] = right wheel, both in degrees, + = toward the left.
 void ackermannAngles(float centerDeg, float out[2]) {
   if (fabsf(centerDeg) < 0.05f) { out[0] = out[1] = centerDeg; return; }
   float sign = centerDeg > 0 ? 1.0f : -1.0f;
   float r = WHEELBASE_MM / tanf(radians(fabsf(centerDeg)));
   float inner = degrees(atanf(WHEELBASE_MM / (r - TRACK_MM / 2)));
   float outer = degrees(atanf(WHEELBASE_MM / (r + TRACK_MM / 2)));
+  if (REVERSE_ACKERMANN) { float t = inner; inner = outer; outer = t; }
   // Turning left: left wheel is the inner one. Turning right: right wheel is.
   out[0] = sign * (sign > 0 ? inner : outer);
   out[1] = sign * (sign > 0 ? outer : inner);
 }
 
-// The center-line angle at which the inner wheel reaches WHEEL_LIMIT_DEG.
+// The center-line angle at which the wheel that turns more reaches WHEEL_LIMIT_DEG
+// (same number for normal and reverse Ackermann).
 float steeringLimitDeg() {
   float rMin = WHEELBASE_MM / tanf(radians(WHEEL_LIMIT_DEG)) + TRACK_MM / 2;
   return degrees(atanf(WHEELBASE_MM / rMin));
