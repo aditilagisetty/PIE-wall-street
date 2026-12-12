@@ -54,6 +54,7 @@
  *   u               IMU true zero: forget the "i" zero, so pitch/roll are
  *                   measured from real level (gravity). Right only if the IMU
  *                   board is mounted flat and square. Saved.
+ *   e 1 / e 0       speed reports (E lines, below) on / off. Off at power-up.
  *
  * IMU (ICM-45686 on I2C, 0x68 or 0x69, found automatically):
  *   pitch + = nose up, roll + = right side down, yaw + = turned left.
@@ -76,6 +77,10 @@
  *   T,time,gimbal1,gimbal2,prop1 %,prop2 %,armed,steering,axis2 g1,axis2 g2,
  *     pitch,roll,yaw,accel_x,accel_y,accel_z
  *     (angles in degrees, acceleration in g; "nan" when unavailable)
+ *   After "e 1", also:
+ *   E,speed,accel,still
+ *     forward speed in m/s along the car's x axis (IMU only, see updateSpeed),
+ *     forward acceleration in m/s^2, still = 1 while the car is standing still
  *
  * Libraries: ICM45686 by TDK/Invensense (Library Manager).
  */
@@ -391,6 +396,17 @@ float imuPitchRateDps = NAN;                        // fused pitch derivative, d
 float imuPreviousPitch = NAN;
 float imuAccelG[3] = {NAN, NAN, NAN};                // latest raw acceleration, car frame, in g
 unsigned long imuAccelMs = 0;
+// Speed estimate state (see updateSpeed)
+float spdQ[4] = {1, 0, 0, 0};                // sensor -> world, like imuQ
+bool  spdInit = false;
+float spdV = 0;                              // m/s along the car's x axis
+float spdA = 0;                              // m/s^2, filtered, for telemetry
+float spdBias = 0;                           // m/s^2
+float spdAccDev = 0;                         // filtered | |a| - 1 g |
+float spdGyroBias[3] = {0, 0, 0};            // rad/s, on top of gyroBias
+bool  spdStill = false;
+unsigned long spdQuietSinceMs = 0;
+bool  speedReport = false;                   // "e 1": send E lines
 
 const int  IMU_EEPROM_ADDR  = AXIS2_EEPROM_ADDR + sizeof(SavedZeros);
 const long IMU_EEPROM_MAGIC = 0x494D5530L;   // "IMU0"
@@ -503,6 +519,8 @@ void finishImuCal() {
   }
   for (int i = 0; i < 3; i++) gyroBias[i] = calGyro[i] / calN;
   quatFromGravity(a, imuQ);              // start level-only, yaw 0
+  spdInit = false;                       // speed estimate restarts from here
+  for (int i = 0; i < 3; i++) spdGyroBias[i] = 0;
   if (zeroing) {
     for (int i = 0; i < 4; i++) imuMount[i] = (i == 0) ? imuQ[0] : -imuQ[i];   // undo today's tilt
     saveImuZero();
@@ -518,17 +536,22 @@ void finishImuCal() {
 }
 
 void mahony(const float aIn[3], float w[3], float dt) {
-  float *q = imuQ;
   float an = sqrtf(aIn[0]*aIn[0] + aIn[1]*aIn[1] + aIn[2]*aIn[2]);
-  if (fabsf(an - 1.0f) < IMU_ACCEL_TRUST_G) {
+  tiltStep(imuQ, aIn, w, dt, fabsf(an - 1.0f) < IMU_ACCEL_TRUST_G ? IMU_KP : 0.0f);
+}
+
+// One orientation step: gyro, plus a pull toward gravity with gain kp (0 = gyro only)
+void tiltStep(float q[4], const float aIn[3], float w[3], float dt, float kp) {
+  float an = sqrtf(aIn[0]*aIn[0] + aIn[1]*aIn[1] + aIn[2]*aIn[2]);
+  if (kp > 0 && an > 0.1f) {
     float ax = aIn[0] / an, ay = aIn[1] / an, az = aIn[2] / an;
     // where the filter thinks "up" is, in the car frame
     float vx = 2 * (q[1]*q[3] - q[0]*q[2]);
     float vy = 2 * (q[0]*q[1] + q[2]*q[3]);
     float vz = q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3];
-    w[0] += IMU_KP * (ay * vz - az * vy);
-    w[1] += IMU_KP * (az * vx - ax * vz);
-    w[2] += IMU_KP * (ax * vy - ay * vx);
+    w[0] += kp * (ay * vz - az * vy);
+    w[1] += kp * (az * vx - ax * vz);
+    w[2] += kp * (ax * vy - ay * vx);
   }
   float qd[4] = {
     0.5f * (-q[1]*w[0] - q[2]*w[1] - q[3]*w[2]),
@@ -537,6 +560,88 @@ void mahony(const float aIn[3], float w[3], float dt) {
     0.5f * ( q[0]*w[2] + q[1]*w[1] - q[2]*w[0])};
   for (int i = 0; i < 4; i++) q[i] += qd[i] * dt;
   quatNormalize(q);
+}
+
+// ---------- Speed estimate (for the phone's speed control) ----------
+// The car has no wheel encoders, so forward speed comes from the IMU alone:
+// integrate the car's forward acceleration with gravity removed. That drifts,
+// so the speed is reset to 0 whenever the car is clearly standing still (props
+// at 0, no rotation, a steady 1 g). Gravity is removed with a separate tilt
+// estimate that trusts gravity only while the car is still, so speeding up is
+// not mistaken for tilting. The pitch/roll telemetry above is not affected.
+const float GRAVITY_MPS2 = 9.80665;
+const float SPEED_STILL_GYRO_DPS = 3.0;      // still: rotating slower than this
+const float SPEED_STILL_ACCEL_G = 0.03;      // and |accel| this close to 1 g (filtered)
+const unsigned long SPEED_STILL_MS = 300;    // for this long
+const float SPEED_ZUPT_MAX_MPS = 0.3;        // never snap a faster estimate to 0
+const float SPEED_TILT_KP = 1.0;             // gravity pull while still
+const float SPEED_BIAS_TAU_S = 0.5;          // forward-accel offset learned while still
+const float SPEED_GYRO_BIAS_TAU_S = 2.0;     // gyro offset learned while still
+
+// r = q v q* (rotate v by q)
+void quatRotate(const float q[4], const float v[3], float r[3]) {
+  float tx = 2 * (q[2]*v[2] - q[3]*v[1]);
+  float ty = 2 * (q[3]*v[0] - q[1]*v[2]);
+  float tz = 2 * (q[1]*v[1] - q[2]*v[0]);
+  r[0] = v[0] + q[0]*tx + (q[2]*tz - q[3]*ty);
+  r[1] = v[1] + q[0]*ty + (q[3]*tx - q[1]*tz);
+  r[2] = v[2] + q[0]*tz + (q[1]*ty - q[2]*tx);
+}
+
+// a: accel in g, wIn: gyro in rad/s (gyroBias already removed), car frame
+void updateSpeed(const float a[3], const float wIn[3], float dt, unsigned long nowMs) {
+  if (!spdInit) {
+    for (int i = 0; i < 4; i++) spdQ[i] = imuQ[i];
+    spdV = spdA = spdBias = 0;
+    spdQuietSinceMs = nowMs;
+    spdInit = true;
+  }
+  float w[3], wn2 = 0;
+  for (int i = 0; i < 3; i++) { w[i] = wIn[i] - spdGyroBias[i]; wn2 += w[i] * w[i]; }
+  float an = sqrtf(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
+  spdAccDev += (fabsf(an - 1.0f) - spdAccDev) * min(1.0f, dt / 0.1f);
+
+  bool propsOff = !armed || (throttle[0] == 0 && throttle[1] == 0);
+  bool quiet = propsOff && sqrtf(wn2) * RAD_TO_DEG < SPEED_STILL_GYRO_DPS
+               && spdAccDev < SPEED_STILL_ACCEL_G;
+  if (!quiet) spdQuietSinceMs = nowMs;
+  spdStill = quiet && nowMs - spdQuietSinceMs >= SPEED_STILL_MS && fabsf(spdV) < SPEED_ZUPT_MAX_MPS;
+
+  if (spdStill) {
+    float k = min(1.0f, dt / SPEED_GYRO_BIAS_TAU_S);
+    for (int i = 0; i < 3; i++) spdGyroBias[i] += w[i] * k;
+  }
+  tiltStep(spdQ, a, w, dt, spdStill ? SPEED_TILT_KP : 0.0f);
+
+  // Car forward axis, then its level (horizontal) direction in the world
+  const float fCar[3] = {1, 0, 0};
+  float fS[3], fW[3], aW[3];
+  quatRotate(imuMount, fCar, fS);   // car x axis in sensor axes
+  quatRotate(spdQ, fS, fW);
+  quatRotate(spdQ, a, aW);
+  float h = sqrtf(fW[0]*fW[0] + fW[1]*fW[1]);
+  if (h < 0.3f) { spdV = 0; spdA = 0; return; }   // nose up a wall: not floor driving
+  // Horizontal part only, so gravity drops out
+  float aFwd = (aW[0]*fW[0] + aW[1]*fW[1]) / h * GRAVITY_MPS2;
+
+  if (spdStill) {
+    spdV = 0;
+    spdBias += (aFwd - spdBias) * min(1.0f, dt / SPEED_BIAS_TAU_S);
+  } else {
+    spdV = constrain(spdV + (aFwd - spdBias) * dt, -20.0f, 20.0f);
+  }
+  spdA += ((aFwd - spdBias) - spdA) * min(1.0f, dt / 0.05f);
+}
+
+void sendSpeed() {
+  out.print(F("E,"));
+  if (imuMode == IMU_RUN && spdInit && millis() - imuAccelMs < 250) {
+    out.print(spdV, 3);  out.print(',');
+    out.print(spdA, 2);  out.print(',');
+    out.println(spdStill ? 1 : 0);
+  } else {
+    out.println(F("nan,nan,0"));
+  }
 }
 
 void computeAngles() {
@@ -591,8 +696,10 @@ void updateImu() {
     if (imuMode == IMU_CAL_BOOT) return;   // no bias yet: angles start after this
   }
   for (int i = 0; i < 3; i++) w[i] -= gyroBias[i];
+  float wSpeed[3] = {w[0], w[1], w[2]};   // mahony() changes w
   mahony(a, w, dt);
   computeAngles();
+  updateSpeed(a, wSpeed, dt, nowMs);
   // Differentiate the full-precision fused pitch at the 400 Hz IMU rate.
   // This uses the same mounting/zero convention as the transmitted pitch.
   // A short low-pass filter removes correction jitter without adding a
@@ -838,8 +945,11 @@ void handleLine(char *line) {
     out.println(F("# IMU true zero: pitch/roll now from real level (gravity), saved"));
   } else if (c == 'b') {
     scanI2C();
+  } else if (c == 'e') {
+    speedReport = atoi(line + 1) != 0;
+    out.println(speedReport ? F("# speed reports on") : F("# speed reports off"));
   } else if (c != '\0') {
-    out.println(F("# unknown command (s a x v z Z i u b)"));
+    out.println(F("# unknown command (s a x v z Z i u b e)"));
   }
 }
 
@@ -961,5 +1071,6 @@ void loop() {
   if (now - lastTelemetryMs >= TELEMETRY_MS) {
     lastTelemetryMs = now;
     sendTelemetry();
+    if (speedReport) sendSpeed();
   }
 }

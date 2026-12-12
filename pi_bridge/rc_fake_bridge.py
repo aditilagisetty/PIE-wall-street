@@ -2,8 +2,9 @@
 Pretend pi_bridge + Teensy, for trying the phone controller without the robot.
 
 Listens on 127.0.0.1:8765 like pi_bridge.py and answers like test_rig.ino:
-20 Hz telemetry, s / a / x / z commands, gliding gimbals and steering, and the
-0.5 s command watchdog. Nothing here touches hardware.
+20 Hz telemetry, s / a / x / z / e commands, gliding gimbals and steering, and the
+0.5 s command watchdog. A toy car moves with the props (rear pushes +x, front -x)
+so speed mode has something to control. Nothing here touches hardware.
 
     python pi_bridge/rc_fake_bridge.py        # terminal 1
     python pi_bridge/rc_server.py             # terminal 2
@@ -30,6 +31,9 @@ class FakeTeensy:
         self.armed = False
         self.last_cmd = 0.0
         self.yaw = 0.0
+        self.speed = 0.0          # toy car, m/s along +x
+        self.accel = 0.0
+        self.speed_reports = False
 
     def handle(self, line):
         parts = line.split()
@@ -62,6 +66,9 @@ class FakeTeensy:
                     self.zeros[which - 1] = max(-30.0, min(30.0, deg))
             return ["# zero: " + " ".join(f"{z:.1f}" for z in self.zeros),
                     f"# steering limit: {STEER_LIMIT:.1f}"]
+        if c == "e":
+            self.speed_reports = len(parts) > 1 and parts[1] != "0"
+            return ["# speed reports " + ("on" if self.speed_reports else "off")]
         return [f"# unknown command ({c})"]
 
     def step(self, dt):
@@ -76,7 +83,22 @@ class FakeTeensy:
             self.throttle[i] += max(-100 * dt, min(100 * dt, target - self.throttle[i]))
         self.steer += max(-180 * dt, min(180 * dt, self.steer_target - self.steer))
         self.yaw += (self.throttle[0] - self.throttle[1]) * 0.02 * self.steer * dt
+        # 20 % thrust ~ 1 m/s^2; rolling friction 0.3 m/s^2; drag 0.5 /s
+        th = self.throttle if self.armed else [0.0, 0.0]
+        push = (th[0] - th[1]) * 0.05
+        friction = 0.3 * (1 if self.speed > 0 else -1) if abs(self.speed) > 1e-3 else 0.0
+        self.accel = push - friction - 0.5 * self.speed
+        new = self.speed + self.accel * dt
+        if abs(self.speed) > 1e-3 and new * self.speed < 0 and abs(push) < 0.3:
+            new = 0.0                     # friction stops it, never pushes it backwards
+        if abs(new) < 1e-3 and abs(push) < 0.3:
+            new, self.accel = 0.0, 0.0
+        self.speed = new
         return []
+
+    def speed_line(self):
+        still = 1 if self.speed == 0 and not any(self.throttle) else 0
+        return f"E,{self.speed:.3f},{self.accel:.2f},{still}"
 
     def telemetry(self):
         t = int(time.monotonic() * 1000)
@@ -108,6 +130,8 @@ def serve(port=8765):
             now = time.monotonic()
             with lock:
                 out = teensy.step(now - last) + [teensy.telemetry()]
+                if teensy.speed_reports:
+                    out.append(teensy.speed_line())
             last = now
             send(out)
 

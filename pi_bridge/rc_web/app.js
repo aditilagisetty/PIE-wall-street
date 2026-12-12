@@ -23,7 +23,11 @@ const ui = {
   steer: 0,                // -1..1, + = right, stays put
   max: store.get('max', 15),
   swap: store.get('swap', false),
+  mode: store.get('mode', 'speed'),   // 'speed': stick = speed, let go = brake. 'thrust': stick = thrust
+  vmax: store.get('vmax', 0.5),       // m/s at full stick
+  sflip: store.get('sflip', false),   // speed sensor direction
   cap: 40,
+  speedCap: 1,
   ws: null,
   open: false,
   bridge: false,
@@ -90,7 +94,8 @@ function sendStop() {
 }
 
 setInterval(() => {
-  send({ t: 'drive', thr: +throttleOut().toFixed(3), steer: +ui.steer.toFixed(3), max: ui.max, swap: ui.swap });
+  send({ t: 'drive', thr: +throttleOut().toFixed(3), steer: +ui.steer.toFixed(3), max: ui.max, swap: ui.swap,
+         mode: ui.mode, vmax: ui.vmax, sflip: ui.sflip });
 }, SEND_MS);
 
 setInterval(() => {
@@ -121,6 +126,12 @@ function onMessage(msg) {
       ui.max = clamp(ui.max, 0, ui.cap);
       $('#max').value = ui.max;
       $('#max-value').textContent = `${ui.max}%`;
+      if (msg.speed_cap) {
+        ui.speedCap = msg.speed_cap;
+        $('#vmax').max = ui.speedCap;
+        ui.vmax = clamp(ui.vmax, 0.1, ui.speedCap);
+        $('#vmax').value = ui.vmax;
+      }
       break;
     case 'bridge':
       ui.bridge = msg.up;
@@ -180,11 +191,29 @@ function render() {
   else if (s.state === 'posing') setState('arming', 'Arming', 'Moving gimbals to the drive poses');
   else if (s.state === 'arming') setState('arming', 'Arming', 'Waiting for the ESCs');
   else if (s.state === 'hold') setState('arming', 'Armed', `Throttle unlocks in ${s.hold_left.toFixed(1)} s`);
-  else if (s.state === 'armed') setState('armed', 'Armed', 'Driving. STOP to disarm.');
+  else if (s.state === 'armed' && s.braking) setState('armed', 'Braking', 'Stopping with the other prop');
+  else if (s.state === 'armed') setState('armed', 'Armed', s.mode === 'speed' ? 'Driving by speed. Let go = brake.' : 'Driving. STOP to disarm.');
 
   const canArm = ui.open && ((ui.bridge && teensy && s.state === 'idle') || !ui.bridge);
   $('#arm').disabled = !canArm;
   $('.arm-label').textContent = ui.open && !ui.bridge ? 'Retry link' : 'Hold to ARM';
+
+  // Mode can only change while disarmed; show what the Pi is actually using.
+  const idle = !s || s.state === 'idle';
+  const mode = s && !idle ? s.mode : ui.mode;
+  document.querySelectorAll('.mode-btn').forEach((b) => {
+    b.setAttribute('aria-checked', String(b.dataset.mode === mode));
+    b.disabled = !idle;
+  });
+  $('#vmax-box').hidden = mode !== 'speed';
+  $('#vmax-value').textContent = `${ui.vmax.toFixed(2)} m/s`;
+  $('#max-label').textContent = mode === 'speed' ? 'Max thrust' : 'Max throttle';
+  $('#throttle-hint').textContent = mode === 'speed'
+    ? 'Drag up = forward speed, down = back. Let go = brake to a stop.'
+    : 'Drag up = forward, down = back. Let go = stop.';
+  $('#swap').disabled = $('#sflip').disabled = !idle;
+  $('#t-speed').textContent = s && s.speed !== null && s.speed !== undefined ? `${s.speed.toFixed(2)} m/s` : '--';
+  $('#t-target').textContent = s && mode === 'speed' ? (s.braking ? 'stop' : `${s.vdes.toFixed(2)} m/s`) : '--';
 
   const t = s && s.telemetry;
   $('#t-rear').textContent = t ? `${t.esc_pct[0].toFixed(0)}%` : '--';
@@ -215,8 +244,11 @@ function renderSticks() {
   const h = Math.abs(ui.throttleRaw) * vTravel;
   fill.style.height = `${h}px`;
   fill.style.top = ui.throttleRaw >= 0 ? `calc(50% - ${h}px)` : '50%';
-  const pct = Math.abs(thr * ui.max);
-  $('#throttle-readout').textContent = thr > 0 ? `Forward ${pct.toFixed(0)}%` : thr < 0 ? `Back ${pct.toFixed(0)}%` : '0%';
+  const s = ui.status;
+  const speedMode = (s && s.state !== 'idle' ? s.mode : ui.mode) === 'speed';
+  const amount = speedMode ? `${Math.abs(thr * ui.vmax).toFixed(2)} m/s` : `${Math.abs(thr * ui.max).toFixed(0)}%`;
+  $('#throttle-readout').textContent = thr > 0 ? `Forward ${amount}` : thr < 0 ? `Back ${amount}`
+    : speedMode ? (s && s.braking ? 'Braking' : 'Stop') : '0%';
 
   const hTrack = $('#steer-zone .track');
   const hTravel = (hTrack.clientWidth - 56) / 2;
@@ -325,6 +357,17 @@ $('#open-settings').addEventListener('click', () => { $('#settings').hidden = fa
 $('#close-settings').addEventListener('click', () => { $('#settings').hidden = true; });
 $('#settings').addEventListener('click', (e) => { if (e.target.id === 'settings') $('#settings').hidden = true; });
 $('#swap').addEventListener('change', (e) => { ui.swap = e.target.checked; store.set('swap', ui.swap); render(); });
+$('#sflip').addEventListener('change', (e) => { ui.sflip = e.target.checked; store.set('sflip', ui.sflip); render(); });
+document.querySelectorAll('.mode-btn').forEach((b) => b.addEventListener('click', () => {
+  ui.mode = b.dataset.mode;
+  store.set('mode', ui.mode);
+  render();
+}));
+$('#vmax').addEventListener('input', (e) => {
+  ui.vmax = clamp(+e.target.value, 0.1, ui.speedCap);
+  store.set('vmax', ui.vmax);
+  render();
+});
 document.querySelectorAll('.trim button').forEach((b) => {
   b.addEventListener('click', () => send({ t: 'trim', wheel: +b.dataset.wheel, delta: +b.dataset.delta }));
 });
@@ -354,6 +397,8 @@ $('#code-form').addEventListener('submit', (e) => {
 $('#max').value = ui.max;
 $('#max-value').textContent = `${ui.max}%`;
 $('#swap').checked = ui.swap;
+$('#sflip').checked = ui.sflip;
+$('#vmax').value = ui.vmax;
 window.addEventListener('resize', renderSticks);
 render();
 connect();

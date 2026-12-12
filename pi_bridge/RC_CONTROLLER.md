@@ -75,13 +75,24 @@ journalctl -u rc_server -f        # shows the access code and every STOP reason
   "drive_pose_front_us": 2427.374,
   "forward_motor": "rear",
   "max_throttle_pct": 40.0,
-  "phone_timeout_s": 0.4
+  "phone_timeout_s": 0.4,
+  "speed_max_mps": 1.0,
+  "speed_kff_pct": 15.0,
+  "speed_kp_pct": 25.0,
+  "speed_ki_pct": 10.0,
+  "brake_kp_pct": 40.0,
+  "brake_min_pct": 8.0,
+  "brake_max_s": 3.0,
+  "stop_speed_mps": 0.08
 }
 ```
+
+Keys missing from your file use these defaults, so an older `rc_config.json` keeps working.
 
 - `drive_pose_*_us` are the gimbal poses from `vertigo/drive_poses.json`. If you save new poses in the floor drive panel, copy the numbers here.
 - `forward_motor` is the prop that pushes the car forward. You can also flip it on the phone (Settings → Swap forward and back).
 - `max_throttle_pct` is a hard cap. The phone's "Max throttle" slider cannot go above it. The bench curve says 60% ≈ 25 N.
+- `speed_*`, `brake_*`, `stop_speed_mps`: speed mode tuning (see below).
 - Restart after editing: `sudo systemctl restart rc_server`.
 
 ## 3. Driving
@@ -93,6 +104,33 @@ journalctl -u rc_server -f        # shows the access code and every STOP reason
 5. Right stick: drag left or right. It stays where you leave it. Double-tap it, or press **Straight**, to center it.
 6. **STOP** disarms right away. To drive again you need a new ARM.
 
+### Speed mode (default) and Thrust mode
+
+Pick the mode in the middle column while disarmed.
+
+- **Speed:** the throttle stick asks for a speed, up to the "Max speed" slider. The Pi sets the thrust to reach it. **Letting go brakes:** the other prop pushes against the motion until the car has stopped, then both props cut. "Max thrust" still caps how hard either prop can push.
+- **Thrust:** the stick sets the thrust directly, as before. Letting go cuts the props and the car coasts.
+
+The speed comes from the Teensy's IMU (there are no wheel encoders). The
+Teensy integrates the car's forward acceleration with gravity removed, and
+resets the speed to 0 whenever the car is clearly standing still. So the
+estimate is good over a few seconds but slowly drifts, and the braking is
+built to cope with that:
+
+- Braking only runs once per release. When the estimate reaches `stop_speed_mps`, or after `brake_max_s` (3 s), the props cut and stay off until you push the stick again. A drifting estimate never makes the car creep.
+- If the car pushes one way while the IMU says it is speeding up the other way, the Pi stops and says "speed reads backwards". Flip **Settings → Flip speed sensor direction** and try again.
+- If the speed reports stop, speed mode stops the car ("speed estimate lost").
+
+**First test:** while disarmed, roll the car forward by hand and check that
+the Speed readout goes positive. If it goes negative, flip the speed sensor
+direction. Then try Speed mode on the floor at a low Max speed.
+
+**Tuning** (in `rc_config.json`, then restart rc_server):
+
+- The car reaches its target speed slowly: raise `speed_kff_pct` (the thrust that holds a given speed) or `speed_kp_pct`.
+- It overshoots or surges: lower `speed_kp_pct` or `speed_ki_pct`.
+- It stops too gently: raise `brake_kp_pct` and `brake_min_pct`. It stops short of zero or rolls backwards: lower them.
+
 ### Automatic stops
 
 The props stop, and you need a new ARM, if any of these happen:
@@ -102,6 +140,7 @@ The props stop, and you need a new ARM, if any of these happen:
 - The Teensy disarms itself.
 - The gimbals don't reach the drive poses within 4 s.
 - The robot link closes.
+- Speed mode only: the speed estimate stops, goes out of range, or reads backwards.
 
 The red "Stopped: …" line on the phone says which one it was. The bridge
 and the Teensy's 0.5 s watchdog still back all of this up.

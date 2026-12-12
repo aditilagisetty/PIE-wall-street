@@ -14,6 +14,10 @@ Driving (floor only):
     - Both gimbals hold their saved drive poses; the props face opposite ways.
     - Left stick up = forward: the forward motor gets throttle, the other 0.
       Stick down = backward: the other motor gets throttle.
+    - Speed mode (the phone's default): the stick asks for a speed. The Teensy
+      estimates forward speed from its IMU ("e 1" -> E lines); a PI loop here
+      sets the thrust. Letting go brakes with the other prop until the estimate
+      reaches 0, then cuts the props. Thrust mode: the stick sets thrust directly.
     - Right stick = steering (front-wheel servos, Ackermann done on the Teensy).
 
 Safety:
@@ -57,6 +61,16 @@ DEFAULT_CONFIG = {
     "forward_motor": "rear",         # which prop pushes the car forward: "rear" or "front"
     "max_throttle_pct": 40.0,        # hard cap; the phone's slider cannot go above it
     "phone_timeout_s": 0.4,
+    # Speed mode: the throttle stick asks for a speed, the Pi sets the thrust from
+    # the Teensy's IMU speed estimate, and letting go brakes with the other prop.
+    "speed_max_mps": 1.0,            # hard cap for the phone's max-speed slider
+    "speed_kff_pct": 15.0,           # throttle % per m/s asked for (pushes against drag)
+    "speed_kp_pct": 25.0,            # throttle % per m/s of speed error
+    "speed_ki_pct": 10.0,            # throttle % per (m/s x s) of speed error
+    "brake_kp_pct": 40.0,            # reverse throttle % per m/s while stopping
+    "brake_min_pct": 8.0,            # least reverse throttle while stopping
+    "brake_max_s": 3.0,              # stop braking after this long, whatever the estimate says
+    "stop_speed_mps": 0.08,          # slower than this counts as stopped
 }
 
 SEND_PERIOD_S = 0.05                 # 20 Hz to the Teensy (its watchdog is 0.5 s)
@@ -71,6 +85,12 @@ TELEMETRY_STALE_S = 0.5
 PHONE_DROP_S = 5.0                   # close a silent phone socket so a new phone can connect
 DEFAULT_STEER_LIMIT_DEG = 25.0       # until the Teensy reports its own limit
 TRIM_STEP_LIMIT_DEG = 2.0
+SPEED_STALE_S = 0.3                  # speed mode stops if the estimate is older than this
+SPEED_REQUEST_S = 1.0                # ask the Teensy for speed reports this often until they come
+SPEED_REQUEST_TRIES = 3              # then give up (old firmware)
+SIGN_CHECK_PCT = 15.0                # pushing this hard ...
+SIGN_CHECK_ACCEL = 0.5               # ... while the IMU says we speed up the other way (m/s^2) ...
+SIGN_CHECK_S = 0.5                   # ... for this long = the speed sign is backwards -> STOP
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
@@ -90,6 +110,8 @@ def load_config(path=CONFIG_PATH):
         raise ValueError('forward_motor must be "rear" or "front"')
     if not 0 < float(config["max_throttle_pct"]) <= 100:
         raise ValueError("max_throttle_pct must be in (0, 100]")
+    if not 0 < float(config["speed_max_mps"]) <= 5:
+        raise ValueError("speed_max_mps must be in (0, 5]")
     return config
 
 
@@ -114,6 +136,17 @@ def parse_telemetry(line):
         "pitch": f[9], "roll": f[10], "yaw": f[11],
         "accel": [f[12], f[13], f[14]],
     }
+
+
+def parse_speed(line):
+    """E,speed m/s,accel m/s^2,still (sent by the Teensy after "e 1")"""
+    parts = line.strip().split(",")
+    if len(parts) != 4 or parts[0] != "E":
+        raise ValueError("not a speed line")
+    speed, accel = float(parts[1]), float(parts[2])
+    if not (math.isfinite(speed) and math.isfinite(accel)):
+        raise ValueError("no speed estimate")
+    return {"speed": speed, "accel": accel, "still": parts[3].strip() == "1"}
 
 
 def finite(value, default=0.0):
@@ -149,6 +182,26 @@ class Controller:
         self.cmd_pct = [0.0, 0.0]
         self.cmd_steer_deg = 0.0
         self.last_stop_reason = ""
+        # speed mode
+        self.speed_cap = float(self.config["speed_max_mps"])
+        self.mode = "thrust"                 # "speed" or "thrust"; the phone picks, only while idle
+        self.vmax = min(0.5, self.speed_cap) # phone's max-speed slider, m/s
+        self.speed_flip = False              # phone setting: IMU forward is our back
+        self.speed = None                    # latest E line
+        self.speed_at = None
+        self.speed_requested_at = None
+        self.speed_requests = 0
+        self.reset_speed_loop()
+
+    def reset_speed_loop(self):
+        self.vdes = 0.0
+        self.i_term = 0.0
+        self.brake_start = None
+        self.brake_dir = 0
+        self.brake_done = True               # nothing to stop: we start at rest
+        self.braking = False
+        self.sign_bad_since = None
+        self.last_speed_tick = None
 
     # ----- inputs -----
     def on_line(self, line, now):
@@ -161,6 +214,16 @@ class Controller:
             self.telemetry_at = now
             if self.gimbal_cmd is None:
                 self.gimbal_cmd = list(self.telemetry["gimbal"])   # hold still until ARM
+            return None
+        if line.startswith("E,"):
+            try:
+                self.speed = parse_speed(line)
+            except ValueError:
+                return None
+            self.speed_at = now
+            self.speed_requests = 0
+            return None
+        if line.startswith("# speed reports"):
             return None
         if line.startswith("# zero:"):
             try:
@@ -185,7 +248,11 @@ class Controller:
             self.thr = max(-1.0, min(1.0, finite(msg.get("thr"))))
             self.steer = max(-1.0, min(1.0, finite(msg.get("steer"))))
             self.max_pct = max(0.0, min(self.cap_pct, finite(msg.get("max"), self.max_pct)))
-            self.swap = bool(msg.get("swap"))
+            self.vmax = max(0.0, min(self.speed_cap, finite(msg.get("vmax"), self.vmax)))
+            if self.state == "idle":         # never change how the stick works mid-drive
+                self.swap = bool(msg.get("swap"))
+                self.speed_flip = bool(msg.get("sflip"))
+                self.mode = "speed" if msg.get("mode") == "speed" else "thrust"
             return [], None
         if kind == "stop":
             return self.stop("operator STOP"), None
@@ -211,6 +278,9 @@ class Controller:
             return [], error
         if abs(self.thr) > 0.02:
             return [], "let go of the throttle stick first"
+        if self.mode == "speed" and self.speed_now(now) is None:
+            return [], "no speed estimate from the Teensy (flash the new firmware, or use Thrust mode)"
+        self.reset_speed_loop()
         try:
             poses = (self.config["drive_pose_rear_us"], self.config["drive_pose_front_us"])
             self.gimbal_cmd = [firmware_deg_for_pulse(float(p), z, d)
@@ -242,9 +312,68 @@ class Controller:
             return "phone signal lost"
         return None
 
-    def throttle_split(self):
-        """Stick -> (rear %, front %). Only one motor runs at a time."""
-        pct = self.thr * self.max_pct
+    def speed_now(self, now):
+        """Speed estimate in the driver's frame (+ = forward), or None if stale."""
+        if self.speed is None or now - self.speed_at > SPEED_STALE_S:
+            return None
+        sign = (-1 if self.swap else 1) * (-1 if self.speed_flip else 1)
+        return {"speed": sign * self.speed["speed"], "accel": sign * self.speed["accel"],
+                "still": self.speed["still"]}
+
+    def speed_pct(self, now):
+        """Speed mode: the stick asks for a speed. Returns (signed throttle %, stop reason)."""
+        c = self.config
+        dt = SEND_PERIOD_S if self.last_speed_tick is None else min(0.2, max(0.0, now - self.last_speed_tick))
+        self.last_speed_tick = now
+        est = self.speed_now(now)
+        if est is None:
+            return 0.0, "speed estimate lost"
+        v = est["speed"]
+        if abs(v) > 1.5 * self.speed_cap + 0.5:
+            return 0.0, f"speed estimate out of range ({v:+.1f} m/s)"
+        cap = self.max_pct
+        stop_v = float(c["stop_speed_mps"])
+        self.vdes = self.thr * self.vmax
+
+        if abs(self.vdes) < 0.01:
+            # Stick released: push with the other prop until the estimate says stopped,
+            # then cut the props. Braking ends after brake_max_s whatever the estimate says.
+            self.i_term = 0.0
+            if self.brake_done:
+                self.braking = False
+                return 0.0, None
+            if self.brake_start is None:
+                self.brake_start = now
+                self.brake_dir = 1 if v > stop_v else -1 if v < -stop_v else 0
+            if (self.brake_dir == 0 or v * self.brake_dir <= stop_v
+                    or now - self.brake_start > float(c["brake_max_s"])):
+                self.brake_done, self.brake_start, self.braking = True, None, False
+                return 0.0, None
+            self.braking = True
+            mag = min(cap, max(float(c["brake_min_pct"]), float(c["brake_kp_pct"]) * abs(v)))
+            pct = -self.brake_dir * mag
+        else:
+            self.brake_done, self.brake_start, self.braking = False, None, False
+            err = self.vdes - v
+            p = float(c["speed_kff_pct"]) * self.vdes + float(c["speed_kp_pct"]) * err
+            unsat = p + self.i_term
+            if abs(unsat) < cap or (unsat > 0) != (err > 0):     # no wind-up while saturated
+                self.i_term = max(-cap, min(cap, self.i_term + float(c["speed_ki_pct"]) * err * dt))
+            pct = max(-cap, min(cap, p + self.i_term))
+
+        # Pushing one way while the IMU says we speed up the other way = sign backwards.
+        a = est["accel"]
+        if (pct > SIGN_CHECK_PCT and a < -SIGN_CHECK_ACCEL) or (pct < -SIGN_CHECK_PCT and a > SIGN_CHECK_ACCEL):
+            if self.sign_bad_since is None:
+                self.sign_bad_since = now
+            elif now - self.sign_bad_since > SIGN_CHECK_S:
+                return 0.0, "speed reads backwards: flip Speed sensor direction in Settings"
+        else:
+            self.sign_bad_since = None
+        return pct, None
+
+    def throttle_split(self, pct):
+        """Signed throttle % (+ = forward) -> (rear %, front %). Only one motor runs at a time."""
         forward = 0 if self.config["forward_motor"] == "rear" else 1
         if self.swap:
             forward = 1 - forward
@@ -286,18 +415,38 @@ class Controller:
         elif self.state == "hold" and now - self.state_since >= ARM_HOLD_S:
             self.state, self.state_since = "armed", now
 
-        self.cmd_pct = self.throttle_split() if self.state == "armed" else [0.0, 0.0]
+        pct = 0.0
+        if self.state == "armed":
+            if self.mode == "speed":
+                pct, reason = self.speed_pct(now)
+                if reason:
+                    lines += self.stop(reason)
+                    pct = 0.0
+            else:
+                pct = self.thr * self.max_pct
+        if self.state != "armed":
+            self.reset_speed_loop()
+        self.cmd_pct = self.throttle_split(pct)
         self.cmd_steer_deg = -self.steer * self.steer_limit     # + on the Teensy = left
         if self.gimbal_cmd is not None:
             g0, g1 = self.gimbal_cmd
             p0, p1 = self.cmd_pct
             lines.append(f"s {g0:.2f} {g1:.2f} {p0:.1f} {p1:.1f} {self.cmd_steer_deg:.1f}")
+
+        # Keep the Teensy's speed reports on (they reset when it reboots).
+        if (fresh and (self.speed_at is None or now - self.speed_at > SPEED_REQUEST_S)
+                and self.speed_requests < SPEED_REQUEST_TRIES
+                and (self.speed_requested_at is None or now - self.speed_requested_at >= SPEED_REQUEST_S)):
+            lines.append("e 1")
+            self.speed_requested_at = now
+            self.speed_requests += 1
         return lines
 
     def status(self, now):
         t = self.telemetry
         fresh = t is not None and now - self.telemetry_at <= TELEMETRY_STALE_S
         hold_left = ARM_HOLD_S - (now - self.state_since) if self.state == "hold" else 0.0
+        est = self.speed_now(now)
         return {
             "t": "status",
             "state": self.state,
@@ -311,6 +460,12 @@ class Controller:
             "forward_motor": self.config["forward_motor"],
             "cmd_pct": [round(v, 1) for v in self.cmd_pct],
             "cmd_steer": round(self.cmd_steer_deg, 1),
+            "mode": self.mode,
+            "speed_cap": self.speed_cap,
+            "speed": None if est is None else round(est["speed"], 2),
+            "still": None if est is None else est["still"],
+            "vdes": round(self.vdes, 2),
+            "braking": self.braking,
         }
 
 
@@ -441,7 +596,7 @@ class RcServer:
         peer = writer.get_extra_info("peername")
         print(f"phone connected from {peer[0] if peer else '?'}", flush=True)
         self.ctrl.reset()
-        self.send_phone({"t": "hello", "cap_pct": self.ctrl.cap_pct})
+        self.send_phone({"t": "hello", "cap_pct": self.ctrl.cap_pct, "speed_cap": self.ctrl.speed_cap})
         self.tasks = [asyncio.create_task(self.tick_loop()), asyncio.create_task(self.status_loop())]
         await self.connect_bridge()          # adds its reader task to self.tasks
         ws = WsReader(reader)
@@ -472,7 +627,7 @@ class RcServer:
             for task in self.tasks:
                 task.cancel()
             self.tasks = []
-            await self.bridge_send(["x"])
+            await self.bridge_send(["x", "e 0"])
             await self.close_bridge()
             self.ctrl.reset()
             self.phone = None

@@ -28,26 +28,40 @@ def s_fields(lines):
     return [float(x) for x in s[0].split()[1:]]
 
 
-def arm_fully(c, now=0.0):
+def speed_line(v=0.0, a=0.0, still=False):
+    return f"E,{v},{a},{1 if still else 0}"
+
+
+def arm_fully(c, now=0.0, with_speed=False, **drive):
     """Walk the arm sequence with a cooperating Teensy; returns the time at ARMED."""
+    msg = {"t": "drive", "thr": 0, "steer": 0, "max": 20, **drive}
+    c.on_phone(msg, now)
+    if with_speed:
+        c.on_line(speed_line(still=True), now)
     lines, error = c.on_phone({"t": "arm"}, now)
     assert error is None and c.state == "posing"
     g1, g2 = c.gimbal_cmd
-    now += .05
-    c.on_line(telemetry(g1, g2), now)
-    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20}, now)
-    assert "a" in c.tick(now) and c.state == "arming"
-    now += .05
-    c.on_line(telemetry(g1, g2, armed=True), now)
-    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20}, now)
-    c.tick(now)
-    assert c.state == "hold"
-    now += ARM_HOLD_S + .01
-    c.on_line(telemetry(g1, g2, armed=True), now)
-    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20}, now)
-    c.tick(now)
+    for step, armed in ((.05, False), (.05, True), (ARM_HOLD_S + .01, True)):
+        now += step
+        c.on_line(telemetry(g1, g2, armed=armed), now)
+        if with_speed:
+            c.on_line(speed_line(still=True), now)
+        c.on_phone(msg, now)
+        lines = c.tick(now)
+        if step == .05 and not armed:
+            assert "a" in lines and c.state == "arming"
     assert c.state == "armed"
     return now
+
+
+def drive_step(c, now, thr, v, a=0.0, **drive):
+    """One 20 Hz step while armed: Teensy reports, phone stick, tick. Returns (rear %, front %)."""
+    g1, g2 = c.gimbal_cmd
+    c.on_line(telemetry(g1, g2, armed=True), now)
+    c.on_line(speed_line(v, a), now)
+    c.on_phone({"t": "drive", "thr": thr, "steer": 0, "max": 20, **drive}, now)
+    _, _, rear, front, _ = s_fields(c.tick(now))
+    return rear, front
 
 
 def test_drive_pose_matches_existing_drive_panel_conversion():
@@ -87,6 +101,14 @@ def test_full_arm_sequence_then_one_motor_per_direction():
     c.on_phone({"t": "drive", "thr": -1, "steer": 0, "max": 20}, now)
     _, _, rear, front, _ = s_fields(c.tick(now))
     assert (rear, front) == (0.0, 20.0)
+    c.on_phone({"t": "drive", "thr": 1, "steer": 0, "max": 20, "swap": True}, now)
+    _, _, rear, front, _ = s_fields(c.tick(now))
+    assert (rear, front) == (20.0, 0.0)      # swap is ignored while armed
+
+
+def test_swap_applies_while_idle():
+    c = ready()
+    now = arm_fully(c, swap=True)
     c.on_phone({"t": "drive", "thr": 1, "steer": 0, "max": 20, "swap": True}, now)
     _, _, rear, front, _ = s_fields(c.tick(now))
     assert (rear, front) == (0.0, 20.0)
@@ -187,3 +209,83 @@ def test_websocket_handshake_and_frames():
         assert await ws.read() == (1, b'{"t":"stop"}')
     asyncio.run(run())
     assert ws_frame(1, b"ok") == b"\x81\x02ok"
+
+
+# ---------------- speed mode ----------------
+
+def test_speed_mode_needs_an_estimate_to_arm_and_asks_for_one():
+    c = ready()
+    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20, "mode": "speed"}, 0.0)
+    assert c.on_phone({"t": "arm"}, 0.0)[1].startswith("no speed estimate")
+    asks = 0
+    for t in (0.0, .05, 1.0, 2.0, 3.0, 4.0):
+        c.on_line(telemetry(), t)            # Teensy alive, but no E lines (old firmware)
+        asks += c.tick(t).count("e 1")
+    assert asks == 3                         # asks once a second, then gives up
+    c.on_line(speed_line(still=True), 4.0)
+    c.on_line(telemetry(), 4.0)
+    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20, "mode": "speed"}, 4.0)
+    assert c.on_phone({"t": "arm"}, 4.0)[1] is None
+
+
+def test_speed_mode_pushes_then_brakes_with_the_other_prop_then_cuts():
+    c = ready()
+    now = arm_fully(c, with_speed=True, mode="speed")
+    rear, front = drive_step(c, now + .05, 1.0, 0.0, mode="speed", vmax=0.5)
+    assert rear > 5 and front == 0           # asks for 0.5 m/s: forward prop pushes
+    rear, front = drive_step(c, now + .10, 0.0, 0.6)
+    assert rear == 0 and front == 20         # let go at 0.6 m/s: brake hard (capped by max)
+    assert c.braking
+    rear, front = drive_step(c, now + .15, 0.0, 0.1)
+    assert rear == 0 and 0 < front < 20      # slower: brake less
+    rear, front = drive_step(c, now + .20, 0.0, 0.05)
+    assert (rear, front) == (0, 0)           # stopped: props off
+    rear, front = drive_step(c, now + .25, 0.0, 0.3)
+    assert (rear, front) == (0, 0)           # estimate drifting afterwards does not restart braking
+
+
+def test_braking_gives_up_after_brake_max_s():
+    c = ready()
+    now = arm_fully(c, with_speed=True, mode="speed")
+    drive_step(c, now + .05, 1.0, 0.0, vmax=0.5)
+    t = now + .1
+    while t < now + .1 + DEFAULT_CONFIG["brake_max_s"] - .05:
+        assert drive_step(c, t, 0.0, 0.6)[1] > 0
+        t += .05
+    t += .1
+    assert drive_step(c, t, 0.0, 0.6) == (0, 0)
+
+
+def test_speed_reading_backwards_stops():
+    c = ready()
+    now = arm_fully(c, with_speed=True, mode="speed")
+    t = now
+    for _ in range(20):                      # pushing forward, IMU says speeding up backwards
+        t += .05
+        drive_step(c, t, 1.0, -0.1 * (t - now), a=-1.0, vmax=0.5)
+        if c.state == "idle":
+            break
+    assert c.state == "idle" and c.last_stop_reason.startswith("speed reads backwards")
+
+
+def test_stale_speed_estimate_stops_in_speed_mode():
+    c = ready()
+    now = arm_fully(c, with_speed=True, mode="speed")
+    g1, g2 = c.gimbal_cmd
+    c.on_line(telemetry(g1, g2, armed=True), now + .4)
+    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20}, now + .4)
+    assert c.tick(now + .4)[0] == "x" and c.last_stop_reason == "speed estimate lost"
+
+
+def test_speed_sign_follows_swap_and_flip_and_mode_is_locked_while_armed():
+    c = ready()
+    c.on_line(speed_line(0.4, 1.0), 0.0)
+    assert c.speed_now(0.0)["speed"] == 0.4
+    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20, "swap": True}, 0.0)
+    assert c.speed_now(0.0)["speed"] == -0.4
+    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20, "swap": True, "sflip": True}, 0.0)
+    assert c.speed_now(0.0)["speed"] == 0.4
+    c = ready()
+    now = arm_fully(c, with_speed=True, mode="speed")
+    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20, "mode": "thrust"}, now)
+    assert c.mode == "speed"

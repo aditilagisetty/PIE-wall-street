@@ -42,7 +42,7 @@
         <div class="knob" id="throttle-knob"></div>
       </div>
       <div class="zone-readout" id="throttle-readout">0%</div>
-      <div class="zone-hint">Drag up = forward, down = back. Let go = stop.</div>
+      <div class="zone-hint" id="throttle-hint">Drag up = forward, down = back. Let go = stop.</div>
     </section>
 
     <section class="center">
@@ -56,12 +56,24 @@
         <button class="btn stop" id="stop">STOP</button>
       </div>
 
+      <div class="mode" role="radiogroup" aria-label="Throttle mode">
+        <button class="mode-btn" id="mode-speed" data-mode="speed" role="radio">Speed</button>
+        <button class="mode-btn" id="mode-thrust" data-mode="thrust" role="radio">Thrust</button>
+      </div>
+
+      <label class="max" id="vmax-box">
+        <span>Max speed <b id="vmax-value">0.50 m/s</b></span>
+        <input type="range" id="vmax" min="0.1" max="1" step="0.05" value="0.5">
+      </label>
+
       <label class="max">
-        <span>Max throttle <b id="max-value">15%</b></span>
+        <span><span id="max-label">Max throttle</span> <b id="max-value">15%</b></span>
         <input type="range" id="max" min="0" max="40" step="1" value="15">
       </label>
 
       <div class="telemetry">
+        <div><span>Speed</span><b id="t-speed">--</b></div>
+        <div><span>Target</span><b id="t-target">--</b></div>
         <div><span>Rear ESC</span><b id="t-rear">--</b></div>
         <div><span>Front ESC</span><b id="t-front">--</b></div>
         <div><span>Steering</span><b id="t-steer">--</b></div>
@@ -101,6 +113,10 @@
       <h3>Drive direction</h3>
       <p class="muted" id="forward-text">Forward motor: --</p>
       <label class="toggle"><input type="checkbox" id="swap"><span>Swap forward and back</span></label>
+
+      <h3>Speed sensor</h3>
+      <p class="muted">Speed mode reads the car's speed from the Teensy's IMU. If the Speed readout goes negative while you drive forward, flip it here (only while disarmed). The Pi also stops the car if it sees this.</p>
+      <label class="toggle"><input type="checkbox" id="sflip"><span>Flip speed sensor direction</span></label>
 
       <h3>Steering trim</h3>
       <p class="muted">Use this to point both wheels straight when the steering stick is centered. Only works while disarmed. Saved on the Teensy.</p>
