@@ -150,6 +150,9 @@ const float TRACK_MM = 250.0;            // placeholder, measure on the car
 const float WHEEL_LIMIT_DEG = 35.0;      // most either wheel may turn (linkage limit)
 // true: the OUTER wheel turns more (reverse Ackermann). false: the inner wheel does.
 const bool  REVERSE_ACKERMANN = true;
+// With REVERSE_ACKERMANN, the outer wheel's angle is scaled up so it reaches this
+// at full stick (the inner wheel is unchanged). Set equal to WHEEL_LIMIT_DEG for no boost.
+const float OUTER_WHEEL_MAX_DEG = 42.0;
 const float STEER_SMOOTH_S = 0.1;
 const float STEER_SPEED_DEG_PER_S = 180.0;
 
@@ -339,7 +342,10 @@ void ackermannAngles(float centerDeg, float out[2]) {
   float r = WHEELBASE_MM / tanf(radians(fabsf(centerDeg)));
   float inner = degrees(atanf(WHEELBASE_MM / (r - TRACK_MM / 2)));
   float outer = degrees(atanf(WHEELBASE_MM / (r + TRACK_MM / 2)));
-  if (REVERSE_ACKERMANN) { float t = inner; inner = outer; outer = t; }
+  if (REVERSE_ACKERMANN) {
+    float t = inner; inner = outer; outer = t;
+    outer = min(outer * OUTER_WHEEL_MAX_DEG / WHEEL_LIMIT_DEG, OUTER_WHEEL_MAX_DEG);
+  }
   // Turning left: left wheel is the inner one. Turning right: right wheel is.
   out[0] = sign * (sign > 0 ? inner : outer);
   out[1] = sign * (sign > 0 ? outer : inner);
@@ -356,7 +362,8 @@ void writeSteering() {
   float wheel[2];
   ackermannAngles(steerNow, wheel);
   for (int i = 0; i < 2; i++) {
-    float w = constrain(wheel[i], -WHEEL_LIMIT_DEG, WHEEL_LIMIT_DEG);
+    float lim = REVERSE_ACKERMANN ? max(WHEEL_LIMIT_DEG, OUTER_WHEEL_MAX_DEG) : WHEEL_LIMIT_DEG;
+    float w = constrain(wheel[i], -lim, lim);
     float deg = steerZero[i] + STEER_DIR[i] * w;
     int us = (int)(STEER_CENTER_US[i] + deg * STEER_US_PER_DEG[i] + 0.5f);
     steers[i].writeMicroseconds(constrain(us, STEER_MIN_US, STEER_MAX_US));

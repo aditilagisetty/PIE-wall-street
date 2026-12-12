@@ -35,7 +35,7 @@ Before you flash, set these at the top of the sketch:
 
 - `TRACK_MM`: distance between the two front steering pivots. **It is a 250 mm placeholder right now, so measure it.**
 - `WHEELBASE_MM`: front axle to rear axle (set to 481 mm from `vertigo/config.py`; check it).
-- `WHEEL_LIMIT_DEG` = 35: the most either wheel may turn. With the numbers above, the full stick gives a 30.6° turn of the car's center line. The outer wheel turns 35° and the inner about 27° (`REVERSE_ACKERMANN = true`; set it to `false` for normal Ackermann, where the inner wheel turns more).
+- `WHEEL_LIMIT_DEG` = 35: the most either wheel may turn. With the numbers above, the full stick gives a 30.6° turn of the car's center line. The inner wheel turns about 27° and the outer wheel `OUTER_WHEEL_MAX_DEG` = 42° (`REVERSE_ACKERMANN = true`: the outer wheel's angle is scaled up by 42/35. Set it to `false` for normal Ackermann, where the inner wheel turns 35° and the outer about 27°).
 
 Then check on the bench:
 
