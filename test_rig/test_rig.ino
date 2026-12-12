@@ -135,10 +135,13 @@ const int STEER_DIR[2] = {-1, -1};
 //   new value = old value * 20 / measured degrees.
 // Starting low on purpose: a too-low value turns the wheels LESS than asked.
 const float STEER_US_PER_DEG[2] = {8.0, 8.0};
-const int   STEER_CENTER_US = 1500;
+// Pulse that points each wheel straight (left, right). Set from the trims found
+// on the car (left -4.5 deg, right -30 deg at 8 us/deg). Fine trim on top of this
+// is saved on the Teensy (z 3 / z 4, or the phone's Steering trim).
+const int   STEER_CENTER_US[2] = {1464, 1260};
 const int   STEER_MIN_US = 1000;         // hard pulse limits for both steering servos
 const int   STEER_MAX_US = 2000;
-const float STEER_ZERO_LIMIT_DEG = 30.0; // biggest steering trim allowed
+const float STEER_ZERO_LIMIT_DEG = 60.0; // biggest steering trim (pulse still held in 1000-2000)
 // Geometry (millimetres). WHEELBASE = front axle to rear axle.
 // TRACK = distance between the two front steering pivots. MEASURE BOTH.
 const float WHEELBASE_MM = 481.0;        // 18.937 in, from vertigo/config.py L
@@ -250,7 +253,8 @@ struct SavedZeros {
 
 // Steering zeros are saved right after the gimbal zeros
 const int  STEER_EEPROM_ADDR = EEPROM_ADDR + sizeof(SavedZeros);
-const long STEER_EEPROM_MAGIC = 0x53544552L;  // "STER"
+// Changed when STEER_CENTER_US moved, so the old trims reset to 0 instead of counting twice.
+const long STEER_EEPROM_MAGIC = 0x53545232L;  // "STR2"
 // 2nd-axis zeros right after the steering zeros
 const int  AXIS2_EEPROM_ADDR = STEER_EEPROM_ADDR + sizeof(SavedZeros);
 const long AXIS2_EEPROM_MAGIC = 0x41583220L;  // "AX2 "
@@ -348,7 +352,7 @@ void writeSteering() {
   for (int i = 0; i < 2; i++) {
     float w = constrain(wheel[i], -WHEEL_LIMIT_DEG, WHEEL_LIMIT_DEG);
     float deg = steerZero[i] + STEER_DIR[i] * w;
-    int us = (int)(STEER_CENTER_US + deg * STEER_US_PER_DEG[i] + 0.5f);
+    int us = (int)(STEER_CENTER_US[i] + deg * STEER_US_PER_DEG[i] + 0.5f);
     steers[i].writeMicroseconds(constrain(us, STEER_MIN_US, STEER_MAX_US));
   }
 }

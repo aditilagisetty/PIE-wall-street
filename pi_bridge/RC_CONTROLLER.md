@@ -41,7 +41,7 @@ Then check on the bench:
 
 1. **Direction.** Push the steering stick a little to the left. Both wheels should turn left. If a wheel turns right, flip its sign in `STEER_DIR`.
 2. **Scale.** Command a turn and measure the wheel angle. Then set `STEER_US_PER_DEG[i] = old × asked / measured`. The value starts low on purpose (8 µs/°), so until it is calibrated the wheels turn *less* than asked, not more.
-3. **Straight.** Open ⚙ Settings → Steering trim and nudge each wheel until it points straight. The trim is saved on the Teensy, like the gimbal zeros. You can also use `z 3 <deg>` / `z 4 <deg>` in the Serial Monitor.
+3. **Straight.** Open ⚙ Settings → Steering trim and nudge each wheel until it points straight. The trim is saved on the Teensy, like the gimbal zeros. You can also use `z 3 <deg>` / `z 4 <deg>` in the Serial Monitor. The trim can go up to ±60°. If a wheel needs a big trim, move it into `STEER_CENTER_US` (new center = old center + trim × `STEER_US_PER_DEG`), change `STEER_EEPROM_MAGIC` so the saved trims reset to 0, and reflash.
 
 The servo pulse is always held inside 1000–2000 µs.
 
