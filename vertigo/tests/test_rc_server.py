@@ -289,3 +289,12 @@ def test_speed_sign_follows_swap_and_flip_and_mode_is_locked_while_armed():
     now = arm_fully(c, with_speed=True, mode="speed")
     c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20, "mode": "thrust"}, now)
     assert c.mode == "speed"
+
+
+def test_speed_mode_will_not_arm_on_a_stuck_estimate():
+    c = ready()
+    c.on_phone({"t": "drive", "thr": 0, "steer": 0, "max": 20, "mode": "speed"}, 0.0)
+    c.on_line(speed_line(20.0), 0.0)
+    assert c.on_phone({"t": "arm"}, 0.0)[1].startswith("speed estimate not at 0")
+    c.on_line(speed_line(0.0, still=True), 0.0)
+    assert c.on_phone({"t": "arm"}, 0.0)[1] is None

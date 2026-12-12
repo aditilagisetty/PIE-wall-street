@@ -278,8 +278,13 @@ class Controller:
             return [], error
         if abs(self.thr) > 0.02:
             return [], "let go of the throttle stick first"
-        if self.mode == "speed" and self.speed_now(now) is None:
-            return [], "no speed estimate from the Teensy (flash the new firmware, or use Thrust mode)"
+        if self.mode == "speed":
+            est = self.speed_now(now)
+            if est is None:
+                return [], "no speed estimate from the Teensy (flash the new firmware, or use Thrust mode)"
+            if abs(est["speed"]) > float(self.config["stop_speed_mps"]):
+                return [], (f"speed estimate not at 0 ({est['speed']:+.2f} m/s): "
+                            "leave the car still for a second and try again")
         self.reset_speed_loop()
         try:
             poses = (self.config["drive_pose_rear_us"], self.config["drive_pose_front_us"])

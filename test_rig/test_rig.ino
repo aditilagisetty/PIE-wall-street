@@ -404,6 +404,8 @@ float spdA = 0;                              // m/s^2, filtered, for telemetry
 float spdBias = 0;                           // m/s^2
 float spdAccDev = 0;                         // filtered | |a| - 1 g |
 float spdGyroBias[3] = {0, 0, 0};            // rad/s, on top of gyroBias
+float spdGyroAvg[3] = {0, 0, 0};             // slow average of the gyro, rad/s
+float spdGyroDev = 1;                        // filtered change from that average, rad/s
 bool  spdStill = false;
 unsigned long spdQuietSinceMs = 0;
 bool  speedReport = false;                   // "e 1": send E lines
@@ -570,10 +572,14 @@ void tiltStep(float q[4], const float aIn[3], float w[3], float dt, float kp) {
 // estimate that trusts gravity only while the car is still, so speeding up is
 // not mistaken for tilting. The pitch/roll telemetry above is not affected.
 const float GRAVITY_MPS2 = 9.80665;
-const float SPEED_STILL_GYRO_DPS = 3.0;      // still: rotating slower than this
+// Still: the gyro barely changes (so a gyro offset from a bumped power-up
+// calibration doesn't block it) and reads below a loose limit,
+const float SPEED_STILL_GYRO_DEV_DPS = 1.5;
+const float SPEED_STILL_GYRO_DPS = 10.0;
 const float SPEED_STILL_ACCEL_G = 0.03;      // and |accel| this close to 1 g (filtered)
 const unsigned long SPEED_STILL_MS = 300;    // for this long
-const float SPEED_ZUPT_MAX_MPS = 0.3;        // never snap a faster estimate to 0
+const float SPEED_ZUPT_MAX_MPS = 0.3;        // a faster estimate needs longer stillness ...
+const unsigned long SPEED_STILL_FORCE_MS = 1000; // ... this long, then it is reset whatever it says
 const float SPEED_TILT_KP = 1.0;             // gravity pull while still
 const float SPEED_BIAS_TAU_S = 0.5;          // forward-accel offset learned while still
 const float SPEED_GYRO_BIAS_TAU_S = 2.0;     // gyro offset learned while still
@@ -600,12 +606,21 @@ void updateSpeed(const float a[3], const float wIn[3], float dt, unsigned long n
   for (int i = 0; i < 3; i++) { w[i] = wIn[i] - spdGyroBias[i]; wn2 += w[i] * w[i]; }
   float an = sqrtf(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
   spdAccDev += (fabsf(an - 1.0f) - spdAccDev) * min(1.0f, dt / 0.1f);
+  float d2 = 0;
+  for (int i = 0; i < 3; i++) {
+    spdGyroAvg[i] += (w[i] - spdGyroAvg[i]) * min(1.0f, dt / 1.0f);
+    d2 += (w[i] - spdGyroAvg[i]) * (w[i] - spdGyroAvg[i]);
+  }
+  spdGyroDev += (sqrtf(d2) - spdGyroDev) * min(1.0f, dt / 0.1f);
 
   bool propsOff = !armed || (throttle[0] == 0 && throttle[1] == 0);
-  bool quiet = propsOff && sqrtf(wn2) * RAD_TO_DEG < SPEED_STILL_GYRO_DPS
+  bool quiet = propsOff && spdGyroDev * RAD_TO_DEG < SPEED_STILL_GYRO_DEV_DPS
+               && sqrtf(wn2) * RAD_TO_DEG < SPEED_STILL_GYRO_DPS
                && spdAccDev < SPEED_STILL_ACCEL_G;
   if (!quiet) spdQuietSinceMs = nowMs;
-  spdStill = quiet && nowMs - spdQuietSinceMs >= SPEED_STILL_MS && fabsf(spdV) < SPEED_ZUPT_MAX_MPS;
+  unsigned long quietMs = nowMs - spdQuietSinceMs;
+  spdStill = quiet && ((quietMs >= SPEED_STILL_MS && fabsf(spdV) < SPEED_ZUPT_MAX_MPS)
+                       || quietMs >= SPEED_STILL_FORCE_MS);
 
   if (spdStill) {
     float k = min(1.0f, dt / SPEED_GYRO_BIAS_TAU_S);
