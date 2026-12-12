@@ -18,3 +18,6 @@ _autosave-*
 *-backups/
 fp-info-cache
 *.kicad_prl
+
+# RC controller: holds the access code
+pi_bridge/rc_config.json

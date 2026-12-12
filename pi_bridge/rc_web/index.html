@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#141413">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Wall Street RC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 2.5V20h17.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="7.5" y="5" width="6" height="10" rx="1.6" fill="#D97757"/>
+      </svg>
+      <span>Wall Street <em>RC</em></span>
+    </div>
+    <div class="links">
+      <span class="link" id="link-pi"><i></i>Pi</span>
+      <span class="link" id="link-bridge"><i></i>Bridge</span>
+      <span class="link" id="link-teensy"><i></i>Teensy</span>
+      <span class="rtt" id="rtt">-- ms</span>
+      <button class="icon-btn" id="open-settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="deck">
+    <section class="stick-zone" id="throttle-zone" aria-label="Throttle stick">
+      <div class="zone-label">Throttle</div>
+      <div class="track vertical">
+        <div class="track-fill" id="throttle-fill"></div>
+        <div class="tick"></div>
+        <div class="knob" id="throttle-knob"></div>
+      </div>
+      <div class="zone-readout" id="throttle-readout">0%</div>
+      <div class="zone-hint">Drag up = forward, down = back. Let go = stop.</div>
+    </section>
+
+    <section class="center">
+      <div class="state" id="state" data-state="offline">
+        <div class="state-main" id="state-main">Connecting</div>
+        <div class="state-sub" id="state-sub">&nbsp;</div>
+      </div>
+
+      <div class="buttons">
+        <button class="btn arm" id="arm"><span class="arm-fill"></span><span class="arm-label">Hold to ARM</span></button>
+        <button class="btn stop" id="stop">STOP</button>
+      </div>
+
+      <label class="max">
+        <span>Max throttle <b id="max-value">15%</b></span>
+        <input type="range" id="max" min="0" max="40" step="1" value="15">
+      </label>
+
+      <div class="telemetry">
+        <div><span>Rear ESC</span><b id="t-rear">--</b></div>
+        <div><span>Front ESC</span><b id="t-front">--</b></div>
+        <div><span>Steering</span><b id="t-steer">--</b></div>
+        <div><span>Gimbals</span><b id="t-gimbal">--</b></div>
+        <div><span>Pitch</span><b id="t-pitch">--</b></div>
+        <div><span>Roll</span><b id="t-roll">--</b></div>
+        <div><span>Yaw</span><b id="t-yaw">--</b></div>
+        <div><span>Accel g</span><b id="t-accel">--</b></div>
+      </div>
+
+      <details class="log">
+        <summary>Robot messages <span id="log-count"></span></summary>
+        <ol id="log"></ol>
+      </details>
+    </section>
+
+    <section class="stick-zone" id="steer-zone" aria-label="Steering stick">
+      <div class="zone-label">Steering</div>
+      <div class="track horizontal">
+        <div class="track-fill" id="steer-fill"></div>
+        <div class="tick"></div>
+        <div class="knob" id="steer-knob"></div>
+      </div>
+      <div class="zone-readout" id="steer-readout">Straight</div>
+      <div class="zone-hint">Drag left / right. Stays where you leave it. Double-tap = straight.</div>
+      <button class="btn small" id="center-steer">Straight</button>
+    </section>
+  </main>
+
+  <div class="sheet" id="settings" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2>Settings</h2>
+        <button class="icon-btn" id="close-settings" aria-label="Close">&times;</button>
+      </div>
+
+      <h3>Drive direction</h3>
+      <p class="muted" id="forward-text">Forward motor: --</p>
+      <label class="toggle"><input type="checkbox" id="swap"><span>Swap forward and back</span></label>
+
+      <h3>Steering trim</h3>
+      <p class="muted">Use this to point both wheels straight when the steering stick is centered. Only works while disarmed. Saved on the Teensy.</p>
+      <div class="trim">
+        <span>Left wheel</span>
+        <button class="btn small" data-wheel="0" data-delta="-0.5">&minus;0.5&deg;</button>
+        <b id="trim-0">--</b>
+        <button class="btn small" data-wheel="0" data-delta="0.5">+0.5&deg;</button>
+      </div>
+      <div class="trim">
+        <span>Right wheel</span>
+        <button class="btn small" data-wheel="1" data-delta="-0.5">&minus;0.5&deg;</button>
+        <b id="trim-1">--</b>
+        <button class="btn small" data-wheel="1" data-delta="0.5">+0.5&deg;</button>
+      </div>
+      <p class="muted small" id="steer-limit-text"></p>
+
+      <h3>Access</h3>
+      <button class="btn small" id="forget-code">Forget access code</button>
+    </div>
+  </div>
+
+  <div class="sheet" id="code-sheet" hidden>
+    <form class="sheet-card narrow" id="code-form">
+      <h2>Access code</h2>
+      <p class="muted">The 6-digit code from <code>rc_config.json</code> on the Pi.</p>
+      <p class="error" id="code-error" hidden>Wrong code.</p>
+      <input id="code-input" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="000000">
+      <button class="btn arm-solid" type="submit">Connect</button>
+    </form>
+  </div>
+
+  <div class="rotate-hint">Turn your phone sideways for the best layout.</div>
+
+  <script src="app.js"></script>
+</body>
+</html>

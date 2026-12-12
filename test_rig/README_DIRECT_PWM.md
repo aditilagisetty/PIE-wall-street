@@ -8,13 +8,18 @@ This build of `test_rig.ino` drives the two goBILDA position servos directly:
 | Front gimbal servo signal | 0 |
 | Rear ESC signal | 12 |
 | Front ESC signal | 11 |
+| Left front steering servo signal | 4 |
+| Right front steering servo signal | 5 |
 | ICM45686 SDA1 / SCL1 | 17 / 16 |
 | Pi UART RX2 / TX2 | 7 / 8 |
 
 The PCA9685 is not used. Supply servo power separately and connect its ground
 to Teensy ground. The servo signal is 500–2500 µs for the regular goBILDA
-2000 Series 300° position servo. The inner-axis and steering outputs in the
-upstream sketch have no physical outputs in this two-servo build.
+2000 Series 300° position servo. The inner-axis outputs in the upstream sketch
+have no physical outputs in this build. The two steering servos (Vigor and
+Futaba S3103) take 1000–2000 µs; the firmware computes a separate Ackermann
+angle for each front wheel. Set `WHEELBASE_MM`, `TRACK_MM`, `STEER_DIR` and
+`STEER_US_PER_DEG` in `test_rig.ino` before driving (see `pi_bridge/RC_CONTROLLER.md`).
 
 ESC pins 12 and 11 produce no PWM at startup or while disarmed. The `a` command
 starts 50 Hz PWM at the 1000 µs minimum. `x`, a connection timeout, or a lost

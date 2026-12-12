@@ -1,8 +1,9 @@
 /*
  * Test Rig: two props + two directly driven gimbal servos + IMU
  *
- * Controls 2 props and one gimbal servo per prop. Inner-axis and steering
- * commands remain in the serial protocol but have no output in this build.
+ * Controls 2 props, one gimbal servo per prop, and two front steering
+ * servos (one per front wheel, Ackermann geometry). Inner-axis commands
+ * remain in the serial protocol but have no output in this build.
  * Board: Teensy 4.0. Wiring for this build: README_DIRECT_PWM.md.
  *
  * Two ways in (same commands on both, replies go to both):
@@ -18,6 +19,7 @@
  * Wiring for this two-servo build:
  *   Rear ESC signal -> Teensy 12   Front ESC signal -> Teensy 11
  *   Rear gimbal servo signal -> Teensy 1; front gimbal servo signal -> Teensy 0.
+ *   Left front steering servo -> Teensy 4; right front steering servo -> Teensy 5.
  *   Power the servos from a suitable external 5-7.4 V supply and share GND
  *   with the Teensy. No PCA9685 servo driver is used.
  *   I2C bus 1 (Wire1, SDA1 17 / SCL1 16, 400 kHz): ICM45686 IMU
@@ -30,12 +32,17 @@
  *                   gimbal 1, gimbal 2, prop 1 %, prop 2 %, steering,
  *                   gimbal 1 axis 2, gimbal 2 axis 2
  *                   (the last 3 are optional; leave them off and they stay put)
- *   a               arm the props (throttle must be 0)
+ *                   steering = turn angle of the car's center line, degrees,
+ *                   + = turn left. Each front wheel gets its own Ackermann
+ *                   angle from it (inner wheel turns more, see WHEELBASE_MM).
+ *   a             arm the props (throttle must be 0)
  *   v               servo-only lock for this boot; disarm and refuse ESC arm
  *   x               STOP
  *   z 1 3.5         make 3.5 deg (from servo middle) gimbal 1's new zero
  *   z 2 -2          make -2 deg gimbal 2's new zero
- *   z 3..6          retained for protocol compatibility; no output here
+ *   z 3 1.5         make 1.5 deg the left steering servo's zero (wheel straight)
+ *   z 4 -1          make -1 deg the right steering servo's zero
+ *   z 5..6          retained for protocol compatibility; no output here
  *   Z               save both current commanded gimbal positions as zero
  *   z               print all zeros
  *   Zeros are saved on the Teensy, so they stay after unplugging.
@@ -115,9 +122,28 @@ const unsigned long COMMAND_TIMEOUT_MS = 500;
 const int AXIS2_DIR[2] = {1, -1};        // gimbal 2 is mirrored, like the main axis
 const float AXIS2_LIMIT_DEG = 150.0;
 
-// Steering
-const int STEER_DIR[2] = {1, -1};        // steer 2 is a mirror image of steer 1
-const float STEER_LIMIT_DEG = 45.0;      // max turn each way (raise if your linkage allows)
+// Steering: two front-wheel servos, index 0 = left wheel (pin 4), 1 = right wheel (pin 5).
+// The "s" command's steering number is the turn angle of the car's center line
+// (+ = left). Each wheel gets its own Ackermann angle so both wheels roll
+// around the same turn center: the inner wheel turns more than the outer one.
+const int STEER_PINS[2] = {4, 5};        // left, right
+// 1 = positive servo degrees turn this wheel to the LEFT, -1 = to the right.
+// Check with a small left turn and flip the sign of a wheel that goes the wrong way.
+const int STEER_DIR[2] = {1, -1};
+// Pulse per degree for each servo (Vigor and Futaba S3103 differ a little).
+// Measure: command a 20 deg turn, measure the wheel, then
+//   new value = old value * 20 / measured degrees.
+// Starting low on purpose: a too-low value turns the wheels LESS than asked.
+const float STEER_US_PER_DEG[2] = {8.0, 8.0};
+const int   STEER_CENTER_US = 1500;
+const int   STEER_MIN_US = 1000;         // hard pulse limits for both steering servos
+const int   STEER_MAX_US = 2000;
+const float STEER_ZERO_LIMIT_DEG = 30.0; // biggest steering trim allowed
+// Geometry (millimetres). WHEELBASE = front axle to rear axle.
+// TRACK = distance between the two front steering pivots. MEASURE BOTH.
+const float WHEELBASE_MM = 481.0;        // 18.937 in, from vertigo/config.py L
+const float TRACK_MM = 250.0;            // placeholder, measure on the car
+const float WHEEL_LIMIT_DEG = 35.0;      // most either wheel may turn (linkage limit)
 const float STEER_SMOOTH_S = 0.1;
 const float STEER_SPEED_DEG_PER_S = 180.0;
 
@@ -160,7 +186,9 @@ const unsigned long TELEMETRY_MS = 50;
 // State
 
 Servo gimbals[2];
+Servo steers[2];
 
+float steerLimitDeg = 0;               // biggest center-line angle that keeps both wheels within WHEEL_LIMIT_DEG (set in setup)
 float steerZero[2]  = {0, 0};          // each steering servo's zero = wheel straight
 float steerTarget   = 0;               // steering angle asked for
 float steerNow      = 0;               // steering angle right now (gliding to target)
@@ -271,6 +299,9 @@ void printZeros() {
   out.print(steerZero[1], 1);  out.print(' ');
   out.print(axis2Zero[0], 1);  out.print(' ');
   out.println(axis2Zero[1], 1);
+  // Read by the phone controller to scale its steering stick.
+  out.print(F("# steering limit: "));
+  out.println(steerLimitDeg, 1);
 }
 
 // outputs
@@ -289,8 +320,37 @@ void writeAxis2() {
   // No inner-axis servos are connected in this two-servo build.
 }
 
+// Ackermann: the car turns around a point on the rear axle line. For a
+// center-line angle `center` (+ = left), that point is R = WHEELBASE / tan(center)
+// from the car's middle. Each front wheel points at it, so the inner wheel
+// (closer to the point) turns more. out[0] = left wheel, out[1] = right wheel,
+// both in degrees, + = toward the left.
+void ackermannAngles(float centerDeg, float out[2]) {
+  if (fabsf(centerDeg) < 0.05f) { out[0] = out[1] = centerDeg; return; }
+  float sign = centerDeg > 0 ? 1.0f : -1.0f;
+  float r = WHEELBASE_MM / tanf(radians(fabsf(centerDeg)));
+  float inner = degrees(atanf(WHEELBASE_MM / (r - TRACK_MM / 2)));
+  float outer = degrees(atanf(WHEELBASE_MM / (r + TRACK_MM / 2)));
+  // Turning left: left wheel is the inner one. Turning right: right wheel is.
+  out[0] = sign * (sign > 0 ? inner : outer);
+  out[1] = sign * (sign > 0 ? outer : inner);
+}
+
+// The center-line angle at which the inner wheel reaches WHEEL_LIMIT_DEG.
+float steeringLimitDeg() {
+  float rMin = WHEELBASE_MM / tanf(radians(WHEEL_LIMIT_DEG)) + TRACK_MM / 2;
+  return degrees(atanf(WHEELBASE_MM / rMin));
+}
+
 void writeSteering() {
-  // No steering servos are connected in this two-servo build.
+  float wheel[2];
+  ackermannAngles(steerNow, wheel);
+  for (int i = 0; i < 2; i++) {
+    float w = constrain(wheel[i], -WHEEL_LIMIT_DEG, WHEEL_LIMIT_DEG);
+    float deg = steerZero[i] + STEER_DIR[i] * w;
+    int us = (int)(STEER_CENTER_US + deg * STEER_US_PER_DEG[i] + 0.5f);
+    steers[i].writeMicroseconds(constrain(us, STEER_MIN_US, STEER_MAX_US));
+  }
 }
 
 // ---------- IMU: pitch / roll / yaw ----------
@@ -652,7 +712,7 @@ void handleLine(char *line) {
     char *end;
     float steer = strtod(p, &end);                  // optional 5th number
     if (end != p) {
-      steerTarget = constrain(steer, -STEER_LIMIT_DEG, STEER_LIMIT_DEG);
+      steerTarget = constrain(steer, -steerLimitDeg, steerLimitDeg);
       p = end;
       for (int i = 0; i < 2; i++) {               // optional 6th and 7th numbers
         float a = strtod(p, &end);
@@ -730,7 +790,7 @@ void handleLine(char *line) {
     }
     deg = constrain(deg, -ZERO_LIMIT_DEG, ZERO_LIMIT_DEG);
     if (which <= 2) gimbalZero[which - 1] = deg;
-    else if (which <= 4) steerZero[which - 3] = deg;
+    else if (which <= 4) steerZero[which - 3] = constrain(deg, -STEER_ZERO_LIMIT_DEG, STEER_ZERO_LIMIT_DEG);
     else                 axis2Zero[which - 5] = deg;
     saveZeros();
     writeGimbals();
@@ -833,6 +893,12 @@ void setup() {
   loadZeros();
   for (int i = 0; i < 2; i++) gimbals[i].attach(GIMBAL_PINS[i], SERVO_MIN_US, SERVO_MAX_US);
   writeGimbals();
+  steerLimitDeg = steeringLimitDeg();
+  for (int i = 0; i < 2; i++) {
+    steerZero[i] = constrain(steerZero[i], -STEER_ZERO_LIMIT_DEG, STEER_ZERO_LIMIT_DEG);
+    steers[i].attach(STEER_PINS[i], STEER_MIN_US, STEER_MAX_US);
+  }
+  writeSteering();                     // wheels straight (steerNow = 0)
   Wire1.begin();                       // bus 1: IMU
   Wire1.setClock(400000);
 

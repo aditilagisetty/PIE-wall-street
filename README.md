@@ -14,3 +14,6 @@ python3 -m venv .venv
 ```
 
 The dashboard starts with ESCs disarmed. Powered modes require explicit arming.
+
+To drive the car from a phone (RC-style sticks, front-wheel steering), see
+[pi_bridge/RC_CONTROLLER.md](pi_bridge/RC_CONTROLLER.md).
