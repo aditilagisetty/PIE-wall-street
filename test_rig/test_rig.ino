@@ -129,7 +129,7 @@ const float AXIS2_LIMIT_DEG = 150.0;
 const int STEER_PINS[2] = {4, 5};        // left, right
 // 1 = positive servo degrees turn this wheel to the LEFT, -1 = to the right.
 // Check with a small left turn and flip the sign of a wheel that goes the wrong way.
-const int STEER_DIR[2] = {1, -1};
+const int STEER_DIR[2] = {-1, -1};
 // Pulse per degree for each servo (Vigor and Futaba S3103 differ a little).
 // Measure: command a 20 deg turn, measure the wheel, then
 //   new value = old value * 20 / measured degrees.
