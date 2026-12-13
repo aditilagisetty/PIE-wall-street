@@ -178,7 +178,23 @@
   <div class="wrap">
     <h2>How much thrust does it take?</h2>
     <p class="lede">The key balance for our robot to be able to drive on the wall is the force balance between the friction from the thrust and the robot’s weight.</p>
-    <p><span class="todo">add the force-balance math in our own words: props pushing straight into the surface, and why the gimbals help</span></p>
+    <div class="grid-2" style="margin-top: 24px;">
+      <div>
+        <h3>Props pushing straight into the surface</h3>
+        <p>For a ramp at angle α, gravity pulls the robot down the slope with mg sin α. The friction force can resist up to μ times the normal force, and the normal force is the car's weight component plus the thrust T:</p>
+        <span class="eq">μ (mg cos α + T) ≥ mg sin α</span>
+        <span class="eq">T ≥ mg (sin α / μ − cos α)</span>
+        <p>On a vertical wall (when α = 90°) that becomes T ≥ mg / μ. Our sizing spreadsheet assumed μ ≈ 0.8, so the props need about 1.25 × the car's weight in thrust just to stick to the wall.</p>
+      </div>
+      <div>
+        <h3>Why the gimbals help</h3>
+        <p>If the thrust is tilted by angle θ away from the wall's normal, part of it presses the car in and part of it lifts the car directly:</p>
+        <span class="eq">T (μ cos θ + sin θ) ≥ mg</span>
+        <p>The best tilt is tan θ = 1/μ, about 51° for μ = 0.8. At that angle the thrust needed drops to</p>
+        <span class="eq">T<sub>min</sub> = mg / √(1 + μ²) ≈ 0.78 mg</span>
+        <p>That's 38% less thrust than pushing straight in, which is the main reason the car has thrust-vectoring gimbals instead of fixed props.</p>
+      </div>
+    </div>
   </div>
 </section>
 
