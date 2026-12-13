@@ -4,21 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wall Street | The Project</title>
-  <meta name="description" content="Wall Street's goals, key features, motivations, final system, system diagram and gallery.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-page="project">
-
-<!--
-  Notes for the team
-  - Yellow (class="todo") = still needs our input. Red dashed (class="rw") = AI draft
-    that has to be rewritten in our own words before we submit.
-  - Photos and videos load from media/ by file name. Keep videos under ~50 MB
-    (GitHub's limit is 100 MB per file); for long ones use a YouTube iframe.
--->
 
 <header class="site-head" id="site-head"></header>
 
@@ -28,17 +19,15 @@
     <h1>The Project</h1>
     <p class="lede">Many wall-climbing robots use suction or magnets; however, Wall Street uses reverse propulsion. With two rotating propellers, the car can push into the surface it is driving on.</p>
     <nav class="subnav" aria-label="On this page">
-      <a href="#goal">Goals</a><a href="#features">Features</a><a href="#motivations">Motivations</a><a href="#final">Final system</a><a href="#system">System diagram</a><a href="#gallery">Gallery</a>
+      <a href="#goal">Goals</a><a href="#features">Features</a><a href="#motivations">Motivations</a><a href="#final">Final system</a><a href="#system">System diagram</a><a href="gallery.html">Gallery</a>
     </nav>
   </div>
 </div>
 
 <main>
 
-<!-- ============ GOALS ============ -->
 <section id="goal">
   <div class="wrap">
-    <span class="sec-num">01 · Goals</span>
     <h2>The Project</h2>
     <div class="grid-2" style="margin-top: 24px;">
       <div>
@@ -69,25 +58,21 @@
   </div>
 </section>
 
-<!-- ============ FEATURES ============ -->
 <section id="features" class="tint">
   <div class="wrap">
-    <span class="sec-num">02 · Key features</span>
-    <h2>What makes it work</h2>
+    <h2>Key features</h2>
     <div class="grid-4" style="margin-top: 28px;">
-      <div class="card feature"><span class="n">01</span><h4>Thrust Adhesion</h4><p>Two props thrust the car into the surface, without using suction cups or magnets so it is able to climb on rough surfaces.</p></div>
-      <div class="card feature"><span class="n">02</span><h4>Thrust Vectoring</h4><p>The servos turn gimbals, so each prop can thrust the car on and drive the car onto the wall.</p></div>
-      <div class="card feature"><span class="n">03</span><h4>Front Wheel Steering</h4><p>Two smaller servos are used to create a linkage on the front wheels so we are able to rotate and turn the wheels using one angle.</p></div>
-      <div class="card feature"><span class="n">04</span><h4>Floor-to-wall flip</h4><p><span class="todo">describe the flip and how far it got</span></p></div>
+      <div class="card feature"><h4>Thrust Adhesion</h4><p>Two props thrust the car into the surface, without using suction cups or magnets so it is able to climb on rough surfaces.</p></div>
+      <div class="card feature"><h4>Thrust Vectoring</h4><p>The servos turn gimbals, so each prop can thrust the car on and drive the car onto the wall.</p></div>
+      <div class="card feature"><h4>Front Wheel Steering</h4><p>Two smaller servos are used to create a linkage on the front wheels so we are able to rotate and turn the wheels using one angle.</p></div>
+      <div class="card feature"><h4>Floor-to-wall flip</h4><p><span class="todo">describe the flip and how far it got</span></p></div>
     </div>
   </div>
 </section>
 
-<!-- ============ MOTIVATIONS ============ -->
 <section id="motivations">
   <div class="wrap">
-    <span class="sec-num">03 · Motivations</span>
-    <h2>Why a wall climber?</h2>
+    <h2>Motivations</h2>
     <div class="grid-3" style="margin-top: 28px;">
       <div class="card accent"><h4>Purpose</h4><p>We chose to build a wall-climbing robot because it combined a challenging mechanical design, a sophisticated control system, and a complex electrical system. This project allowed us to integrate three important aspects of engineering while working on an uncommon and open-ended problem with limited existing documentation.</p></div>
       <div class="card accent"><h4>Novelty</h4><p>We were inspired by ETH Zurich’s VertiGo robot. However, due to the limited documentation available, we had to approach many of the design and integration challenges ourselves, giving us the opportunity to develop and test our own solutions.</p></div>
@@ -96,32 +81,32 @@
   </div>
 </section>
 
-<!-- ============ FINAL SYSTEM ============ -->
 <section id="final" class="tint">
   <div class="wrap">
-    <span class="sec-num">04 · Final system</span>
-    <h2>Wall Street in action</h2>
-    <p class="lede"><span class="todo">one or two sentences on what the video shows</span></p>
-
-    <figure class="media" data-ph="Demo video: save as media/demo.mp4 (H.264, under ~50 MB), or replace this with a YouTube iframe" style="margin-top: 24px;">
-      <video controls preload="metadata" playsinline>
-        <source src="media/demo.mp4" type="video/mp4" onerror="this.closest('figure').classList.add('missing')">
+    <h2>Final system</h2>
+    <figure class="media crop" data-ph="Video still needed: Wall Street flipping onto the wall. Save as media/video/flip.mp4 (H.264, under ~50 MB)" style="margin: 24px auto 0; max-width: 760px;">
+      <video controls preload="metadata" playsinline style="object-position: 50% 60%;">
+        <source src="media/video/flip.mp4" type="video/mp4" onerror="this.closest('figure').classList.add('missing')">
       </video>
-      <figcaption><span class="todo">caption</span></figcaption>
+      <figcaption>Wall Street flipping onto the wall</figcaption>
     </figure>
 
-    <div class="grid-3" style="margin-top: 20px;">
-      <figure class="media tall" data-ph="media/wall.jpg: the final car holding on the vertical wall">
-        <img src="media/wall.jpg" alt="Wall Street holding on a vertical wall" onerror="this.parentElement.classList.add('missing')">
-        <figcaption><span class="todo">caption</span></figcaption>
+    <div class="grid-2" style="margin-top: 20px;">
+      <figure class="media crop">
+        <video controls preload="metadata" playsinline style="object-position: 55% 50%;"><source src="media/video/flip-constrained.mp4" type="video/mp4"></video>
+        <figcaption>Wall Street flipping onto the wall constrained</figcaption>
       </figure>
-      <figure class="media tall" data-ph="media/ramp.jpg: the car on the 45° ramp">
-        <img src="media/ramp.jpg" alt="Wall Street on the inclined test ramp" onerror="this.parentElement.classList.add('missing')">
-        <figcaption><span class="todo">caption</span></figcaption>
+      <figure class="media crop">
+        <video controls preload="metadata" playsinline style="object-position: 50% 66%;"><source src="media/video/wall-drive-constrained.mp4" type="video/mp4"></video>
+        <figcaption>Wall Street driving onto the wall constrained</figcaption>
       </figure>
-      <figure class="media tall" data-ph="media/electronics.jpg: the soldered protoboard on the car">
-        <img src="media/electronics.jpg" alt="The soldered protoboard with the Teensy and IMU on the car" onerror="this.parentElement.classList.add('missing')">
-        <figcaption><span class="todo">caption</span></figcaption>
+      <figure class="media crop">
+        <video controls preload="metadata" playsinline style="object-position: 50% 62%;"><source src="media/video/incline-45.mp4" type="video/mp4"></video>
+        <figcaption>Wall Street holds a 45 degree angle</figcaption>
+      </figure>
+      <figure class="media crop">
+        <video controls preload="metadata" playsinline style="object-position: 50% 57%;"><source src="media/video/moment-of-inertia.mp4" type="video/mp4"></video>
+        <figcaption>Wall Street Moment of Inertia Test</figcaption>
       </figure>
     </div>
 
@@ -129,29 +114,28 @@
   </div>
 </section>
 
-<!-- ============ SYSTEM DIAGRAM ============ -->
 <section id="system">
   <div class="wrap">
-    <span class="sec-num">05 · System</span>
-    <h2>System diagram</h2>
-    <p><span class="todo">a sentence on how to read the diagram (or point to the electrical page)</span></p>
-    <figure class="media" data-ph="media/system-diagram.png: export of our draw.io system diagram (laptop, Pi, Teensy, IMU, ESCs, motors, servos, battery, buck)" style="margin-top: 20px;">
-      <img src="media/system-diagram.png" alt="System diagram showing electrical energy, data and mechanical energy flow between the laptop, Raspberry Pi, Teensy, IMU, ESCs, motors, servos, battery and buck converter" onerror="this.parentElement.classList.add('missing')">
-      <figcaption><span class="todo">caption</span></figcaption>
+    <h2>System Diagrams</h2>
+    <h3>Mechanical System Diagram</h3>
+    <figure class="media">
+      <img src="media/cad-full.png" alt="Mechanical System Diagram">
+      <figcaption>Mechanical System Diagram <span class="todo">confirm this labeled CAD render is the mechanical system diagram you want here</span></figcaption>
     </figure>
-  </div>
-</section>
-
-<!-- ============ GALLERY ============ -->
-<section id="gallery" class="tint">
-  <div class="wrap">
-    <span class="sec-num">06 · Gallery</span>
-    <h2>Gallery</h2>
-    <div class="gallery-ctl" data-for="gal"><button type="button" data-dir="-1" aria-label="Previous">←</button><button type="button" data-dir="1" aria-label="Next">→</button></div>
-    <!-- Add photos as media/gallery-3.jpg, gallery-4.jpg, ... Copy a <figure> to add more. -->
-    <div class="gallery" id="gal">
-      <figure class="media tall"><img src="media/gallery-1.jpg" alt="Team members wiring the car on the floor"><figcaption><span class="todo">caption</span></figcaption></figure>
-      <figure class="media tall"><img src="media/gallery-2.jpg" alt="An earlier prototype with an MDF chassis and blue gimbals on a workbench"><figcaption><span class="todo">caption</span></figcaption></figure>
+    <h3>Electrical System Diagram</h3>
+    <figure class="media">
+      <img src="media/system-diagram-electrical.png" alt="Electrical System Diagram">
+      <figcaption>Electrical System Diagram</figcaption>
+    </figure>
+    <h3>Software System Diagram</h3>
+    <div class="grid-2" style="grid-template-columns: 3fr 1fr; align-items: start;">
+      <figure class="media">
+        <img src="media/system-diagram-software.png" alt="Software System Diagram">
+        <figcaption>Software System Diagram</figcaption>
+      </figure>
+      <figure class="media">
+        <img src="media/software-legend.png" alt="Legend for the software system diagram">
+      </figure>
     </div>
   </div>
 </section>

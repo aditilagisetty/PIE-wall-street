@@ -4,15 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wall Street | Electrical</title>
-  <meta name="description" content="Electrical design of Wall Street: 6S power system, Teensy 4.0 and Pi Zero 2 W control, system diagram, KiCad schematics and the move from breadboard to protoboard.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-page="electrical">
-
-<!-- Yellow (class="todo") = still needs our input. Red dashed (class="rw") = AI draft to rewrite. -->
 
 <header class="site-head" id="site-head"></header>
 
@@ -21,7 +18,7 @@
     <div class="crumbs"><a href="index.html">Home</a> / Subsystems / Electrical</div>
     <h1>Electrical Design</h1>
     <nav class="subnav" aria-label="On this page">
-      <a href="#overview">Overview</a><a href="#schematic">Schematics</a><a href="#power">Power system</a><a href="#build">Testing to final build</a><a href="#pins">Pin map</a>
+      <a href="#overview">Overview</a><a href="#schematic">Schematics</a><a href="#power">Power system</a><a href="#build">Testing to final build</a>
     </nav>
   </div>
 </div>
@@ -30,30 +27,27 @@
 
 <section id="overview">
   <div class="wrap">
-    <span class="sec-num">01 · Overview</span>
     <h2>Overview</h2>
     <div class="prose" style="margin-top: 16px;">
       <p>The whole car runs off a single 6S LiPo battery. The battery feeds two separate power lines: a 22.2 V line that goes straight to the two motor controllers (ESCs), and a 5.1 V line made by an LM2596 buck converter that powers everything else.</p>
-      <p>Each of our two 80 A ESCs drives one T-Motor V3115 motor. A Teensy 4.0 microcontroller is the brain of the car: it reads the ICM-45686 IMU to know how the car is tilted, and it controls both motors and all four servos. Two of the servos tilt the gimbals and the other two steer the front wheels. A Raspberry Pi Zero 2 W acts as the car's wireless link, passing our commands from the laptop to the Teensy over Wi-Fi.</p>
+      <p>Each of our two 80 A ESCs drives one T-Motor V3115 motor. <span class="todo">rewrite the rest of this paragraph: the Raspberry Pi does the computation and sends thrust vectors to the Teensy, which drives the motors and the four servos (two tilt the gimbals, two steer the front wheels) and reads the ICM-45686 IMU</span></p>
     </div>
-    <figure class="media" data-ph="media/system-diagram.png: PNG export of our draw.io system diagram" style="margin-top: 24px;">
-      <img src="media/system-diagram.png" alt="System diagram showing electrical energy, data and mechanical energy flow between the laptop, Raspberry Pi, Teensy, IMU, ESCs, motors, servos, battery and buck converter" onerror="this.parentElement.classList.add('missing')">
-      <figcaption><span class="todo">caption</span></figcaption>
+    <figure class="media" style="margin-top: 24px;">
+      <img src="media/system-diagram-electrical.png" alt="Electrical System Diagram">
+      <figcaption>Electrical System Diagram</figcaption>
     </figure>
   </div>
 </section>
 
 <section id="schematic" class="tint">
   <div class="wrap">
-    <span class="sec-num">02 · Schematics</span>
     <h2>Schematics</h2>
-    <p>Source files are in the <a href="https://github.com/aditilagisetty/PIE-wall-street/tree/main/wiring">wiring folder</a> of our repository. <a href="media/wallstreet_wiring.pdf">Full-resolution PDF</a>.</p>
-    <figure class="media" data-ph="media/schematic-final.png: PNG export of the final KiCad schematic (with steering)" style="margin-top: 20px;">
-      <img src="media/schematic-final.png" alt="Final KiCad wiring schematic with every hardware component" onerror="this.parentElement.classList.add('missing')">
+    <figure class="media" style="margin-top: 20px;">
+      <img src="media/schematic-final.png" alt="Final wiring schematic designed in KiCad 9. It includes all of our hardware components.">
       <figcaption>Final wiring schematic designed in KiCad 9. It includes all of our hardware components.</figcaption>
     </figure>
     <figure class="media" data-ph="media/schematic-testing.png: PNG export of the testing KiCad schematic (no steering)" style="margin-top: 20px;">
-      <img src="media/schematic-testing.png" alt="KiCad testing schematic without the steering servos" onerror="this.parentElement.classList.add('missing')">
+      <img src="media/schematic-testing.png" alt="Testing schematic without steering for when we are just testing the flip onto the wall." onerror="this.parentElement.classList.add('missing')">
       <figcaption>Testing schematic without steering for when we are just testing the flip onto the wall.</figcaption>
     </figure>
   </div>
@@ -61,68 +55,36 @@
 
 <section id="power">
   <div class="wrap">
-    <span class="sec-num">03 · Power</span>
     <h2>Power system</h2>
     <div class="prose" style="margin-top: 16px;">
       <p>Our components need very different amounts of voltage and current, so we split the power into two rails: a 22.2 V rail that connects straight to the battery, and a 5.1 V rail that comes from the buck converter.</p>
       <h3>22.2 V rail</h3>
-      <p>The battery's positive wire first goes through the kill switch. After the switch, we split the wire three ways with solder and heat shrink, running to ESC 1, ESC 2 and the buck converter. We chose plain solder splices over a splitter connector because they are lighter and have one less plug that could come loose. The two ESCs are wired in parallel on the battery. Since the ESC wires carry all of the motor current, we used thick 10-12 AWG wire for them, while the buck converter only needs a thin 18-20 AWG wire. We limit each motor to about 40 A so we don't risk burning out a motor or ESC, which means the battery supplies about 80 A when both motors are at full power.</p>
-      <p>We soldered banana plugs onto the motor wires so they plug straight into the ESCs. The front prop spins clockwise and the rear prop spins counter clockwise. To reverse a motor's direction, we just swap any two of its three plugs because of the 3 phase alternating current.</p>
+      <p>The battery splits three ways with solder and heat shrink, running to ESC 1, ESC 2 and the buck converter. We chose plain solder splices over a splitter connector because they are lighter and have one less plug that could come loose. The two ESCs are wired in parallel on the battery. Since the ESC wires carry all of the motor current, we used thick 12 AWG wire for them, while the buck converter only needs a thin 20 AWG wire. We limit each motor to about 40 A so we don't risk burning out a motor or ESC, which means the battery supplies about 80 A when both motors are at full power. <span class="todo">reword the 40 A reason (the wires, battery and ESCs are rated for it; 60 A is our max)</span></p>
+      <p>We soldered banana plugs onto the motor wires so they plug straight into the ESCs. The front prop spins clockwise and the rear prop spins counter clockwise.</p>
       <h3>5.1 V rail</h3>
-      <p>The buck converter steps the battery's 22.2 V down to 5.1 V. Before connecting anything, we set the output with the small adjustment screw on the board while checking it with a multimeter. The buck powers the Teensy and the Pi, as well as the 2 gimbal servos and 2 steering servos. The servos never draw power through the Teensy, only their signal wire connects to it. The IMU is powered from the Teensy's own 3.3 V pin.</p>
-      <p>The 5.1 V rail is the tightest part of our power design, because we had to make sure the buck could output enough amperage for the whole system. The Pi draws about 0.3-0.5 A and the Teensy and IMU together draw about 0.1 A. Each goBILDA gimbal servo draws about 0.5-1 A while moving. During normal driving the total stays around 1.5-4 A.</p>
+      <p>The buck converter steps the battery's 22.2 V down to 5.1 V. Before connecting anything, we set the output with the small adjustment screw on the board while checking it with a multimeter. The buck powers the Teensy and the Pi, as well as the 2 gimbal servos and 2 steering servos. The servos never draw power through the Teensy, only their signal wire connects to it. <span class="todo">add why: the Teensy can't supply enough current for the servos</span> The IMU is powered from the Teensy's own 3.3 V pin.</p>
+      <p>The 5.1 V rail is the tightest part of our power design, because we had to make sure the buck could output enough amperage for the whole system. The Pi draws about 0.3-0.5 A and the Teensy and IMU together draw about 0.1 A. Each goBILDA gimbal servo draws about 0.5-1 A while moving. <span class="todo">steering servos: we now use two MEUS Racing V2 servos. Add their current draw and check the 1.5-4 A total</span> During normal driving the total stays around 1.5-4 A.</p>
     </div>
   </div>
 </section>
 
 <section id="build" class="tint">
   <div class="wrap">
-    <span class="sec-num">04 · Build</span>
-    <h2>From testing to the final build</h2>
+    <h2>From Testing to the Final Build</h2>
     <div class="prose" style="margin-top: 16px;">
       <p>We built and tested all of our electronics on a breadboard first, and only moved to a soldered protoboard once every part worked on its own and together.</p>
       <h3>Breadboard testing</h3>
-      <p>A breadboard let us plug parts in and move wires around without soldering, which was exactly what we needed while the design was still changing. The breadboard worked well for testing, but it wasn't something we could put on the car. Jumper wires only press into the breadboard, so they can sometimes wiggle loose, and a single loose ground or signal wire can make a servo twitch or the Teensy reset. With this many wires it also became hard to trace which wire went where. Since the car flips onto a wall, every connection needs to stay put no matter which way the car is facing.</p>
+      <p>A breadboard let us plug parts in and move wires around without soldering, which was exactly what we needed while the design was still changing. The breadboard worked well for testing, but it wasn't something we could put on the car. Jumper wires only press into the breadboard, so they can sometimes wiggle loose. <span class="todo">reword what a loose wire does (parts lose power and stop working)</span> With this many wires it also became hard to trace which wire went where.</p>
       <h3>Moving to the protoboard</h3>
       <p>Once the wiring stopped changing, we laid out the protoboard so that every connection was soldered. We kept the parts that we might need to swap, like the Teensy and the IMU, in female headers so they still pull out without desoldering. Everything that connects from off the board, like the servos, ESCs and Pi, plugs into headers, so we can still unplug parts to work on the car.</p>
     </div>
-    <div class="fig-row">
-      <figure class="media" data-ph="media/breadboard.jpg: the breadboard test setup">
-        <img src="media/breadboard.jpg" alt="Breadboard test setup" onerror="this.parentElement.classList.add('missing')">
-        <figcaption><span class="todo">caption</span></figcaption>
+    <div class="fig-set">
+      <figure class="media frame"><img src="media/gallery-2.jpg" alt="Wiring Initial (without all components)"><figcaption>Wiring Initial (without all components)</figcaption></figure>
+      <figure class="media frame"><img src="media/gallery-7.jpg" alt="Updated Wiring (with all components)"><figcaption>Updated Wiring (with all components)</figcaption></figure>
+      <figure class="media frame" data-ph="Photo still needed: final wiring with protoboards. Save as media/wiring-final.jpg">
+        <img src="media/wiring-final.jpg" alt="Final Wiring with Protoboards" onerror="this.parentElement.classList.add('missing')">
+        <figcaption>Final Wiring with Protoboards</figcaption>
       </figure>
-      <figure class="media" data-ph="media/protoboard.jpg: the soldered protoboard">
-        <img src="media/protoboard.jpg" alt="Soldered protoboard with the Teensy and IMU in female headers" onerror="this.parentElement.classList.add('missing')">
-        <figcaption><span class="todo">caption</span></figcaption>
-      </figure>
-    </div>
-  </div>
-</section>
-
-<section id="pins">
-  <div class="wrap">
-    <span class="sec-num">05 · Pin map</span>
-    <h2>Teensy pin map</h2>
-    <div class="rw" style="padding: 12px; margin-top: 20px;">
-      <p class="small" style="margin: 0 0 12px;"><b>AI-made table from an older schematic. Check every row against the final wiring (the time-of-flight sensors and second-axis servos may be gone) or delete it.</b></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Pin</th><th>Net</th><th>Goes to</th></tr></thead>
-          <tbody>
-            <tr><td>2</td><td><code>ESC1_SIG</code></td><td>ESC 1 signal</td></tr>
-            <tr><td>3</td><td><code>ESC2_SIG</code></td><td>ESC 2 signal</td></tr>
-            <tr><td>4</td><td><code>SERVO1_SIG</code></td><td>Gimbal 1</td></tr>
-            <tr><td>5</td><td><code>SERVO2_SIG</code></td><td>Gimbal 2</td></tr>
-            <tr><td>8</td><td><code>STEER1_SIG</code></td><td>Front wheel 1 steering servo</td></tr>
-            <tr><td>9</td><td><code>STEER2_SIG</code></td><td>Front wheel 2 steering servo</td></tr>
-            <tr><td>14 (TX3)</td><td><code>UART_TX3</code></td><td>Pi pin 10 (GPIO15 RXD)</td></tr>
-            <tr><td>15 (RX3)</td><td><code>UART_RX3</code></td><td>Pi pin 8 (GPIO14 TXD)</td></tr>
-            <tr><td>18 / 19</td><td><code>I2C_SDA / SCL</code></td><td>IMU</td></tr>
-            <tr><td>VIN</td><td><code>+5V</code></td><td>Buck output</td></tr>
-            <tr><td>3.3V</td><td><code>+3V3</code></td><td>IMU power</td></tr>
-          </tbody>
-        </table>
-      </div>
     </div>
   </div>
 </section>

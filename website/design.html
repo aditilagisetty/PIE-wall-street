@@ -4,15 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wall Street | Design Process</title>
-  <meta name="description" content="How Wall Street was designed: ideation, three sprints, and the key decisions in each subsystem.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-page="design">
-
-<!-- Yellow (class="todo") = still needs our input. Red dashed (class="rw") = AI draft to rewrite. -->
 
 <header class="site-head" id="site-head"></header>
 
@@ -31,16 +28,15 @@
 
 <section id="ideation">
   <div class="wrap">
-    <span class="sec-num">01 · Ideation</span>
     <h2>Choosing the project</h2>
     <p class="prose" style="margin-top: 16px;">To brainstorm for our project, we each picked 2-3 learning goals we had in mind and tried to best find projects that would fit into the scope of each person's learning goals to some extent. Some of those projects included a wall driving car, a juggling arm, a 5 axis 3D printer, and more. Shown in the image is a picture of all of the learning goals and project ideas!</p>
     <div class="grid-2" style="margin-top: 20px;">
       <figure class="media">
-        <img src="media/ideation.png" alt="Table of project ideas with descriptions and feasibility; wall-climbing robot is highlighted">
+        <img src="media/ideation.png" alt="Project ideas">
         <figcaption>Project ideas</figcaption>
       </figure>
       <figure class="media">
-        <img src="media/learning-goals.png" alt="Table of each team member's must-achieve, interested-in and nice-to-have learning goals">
+        <img src="media/learning-goals.png" alt="Learning goals">
         <figcaption>Learning goals</figcaption>
       </figure>
     </div>
@@ -49,7 +45,6 @@
 
 <section id="sprints" class="tint">
   <div class="wrap">
-    <span class="sec-num">02 · Sprint progression</span>
     <h2>Three sprints</h2>
     <p class="lede">Our team decided to do three sprints similar to the schedule of the design reviews and have a concrete goal every two weeks!</p>
     <div class="sprints" style="margin-top: 28px;">
@@ -75,29 +70,29 @@
         <p><b>Learned:</b> Reducing weight, improving structural rigidity, and optimizing the direction of thrust were important to achieving a successful wall transition.</p>
       </div>
     </div>
-    <figure class="media" data-ph="media/sprint-progression.jpg: photos of the car at the end of each sprint, side by side" style="margin-top: 28px;">
-      <img src="media/sprint-progression.jpg" alt="The car at the end of each sprint" onerror="this.parentElement.classList.add('missing')">
-      <figcaption><span class="todo">caption</span></figcaption>
-    </figure>
+    <div class="grid-4" style="margin-top: 28px; align-items: start;">
+      <figure class="media frame"><img src="media/sprint-1.jpg" alt="Gimbal v1 Manufactured and Tested @ End of Sprint 1"><figcaption>Gimbal v1 Manufactured and Tested @ End of Sprint 1</figcaption></figure>
+      <figure class="media frame"><img src="media/gimbal-v2.png" alt="Gimbal v2 Designed @ End of Sprint 1"><figcaption>Gimbal v2 Designed @ End of Sprint 1</figcaption></figure>
+      <figure class="media frame"><img src="media/sprint-2.jpg" alt="Fully Assembled Chassis @ End of Sprint 2"><figcaption>Fully Assembled Chassis @ End of Sprint 2</figcaption></figure>
+      <figure class="media frame"><img src="media/sprint-3.jpg" alt="Climbing Wall @ End of Sprint 3"><figcaption>Climbing Wall @ End of Sprint 3</figcaption></figure>
+    </div>
   </div>
 </section>
 
 <section id="tradeoffs">
   <div class="wrap">
-    <span class="sec-num">03 · Challenges and trade-offs</span>
     <h2>Key decisions</h2>
-    <p class="lede"><span class="todo">one line introducing this section</span></p>
+    <p class="lede">The choices that shaped the car, grouped by subsystem.</p>
 
-    <!-- ===== Mechanical ===== -->
     <div class="tabs-h"><span class="pill">Mechanical</span></div>
     <div class="prose">
       <h3 style="margin-top: 0;">1. Motor Choice</h3>
-      <p>We ran thrust tests with various motor and propeller combinations, testing motors ranging from 1400KV to 700KV to find a motor/propeller combination with around 2 kg of thrust. Our first motor, a 1400KV Flash Hobby Arthur, produced around 1kg of thrust with a 3.75-inch propeller but it overheated and burned out the motor. We tested with various other motors mostly sourced from roboLabs and realized that lower-KV motors were best for producing higher thrust with larger propellers.</p>
+      <p>We ran thrust tests with various motor and propeller combinations, testing motors ranging from 1400KV to 650KV to find a motor/propeller combination with around 2 kg of thrust. Our first motor, a 1400KV Flash Hobby Arthur, produced around 1kg of thrust with a 3.75-inch propeller but it overheated and burned out the motor. We tested with various other motors mostly sourced from roboLabs and realized that lower-KV motors were best for producing higher thrust with larger propellers.</p>
       <p>We also considered using ODrive M8325 gimbal motors that were available to us for free. This would have significantly reduced our costs, however the motors were too heavy and had too low of a KV rating to spin our propellers fast enough.</p>
-      <p>We ultimately chose the V3115 900KV motors because they satisfied our three main conditions: light weight, high thrust, lower current draw, and coming with propellers that were well suited for the motors. The motors also had published test data, allowing us to estimate the expected thrust and current draw before purchasing the motors. At $159.55 for two motors and propellers the motors were our most expensive purchase. However, we believe the cost is justified because of how important thrust was to the overall functionality of our car.</p>
+      <p>We ultimately chose the V3115 900KV motors because they satisfied our four main conditions: light weight, high thrust, lower current draw, and coming with propellers that were well suited for the motors. The motors also had published test data, allowing us to estimate the expected thrust and current draw before purchasing the motors. At $159.55 for two motors and propellers the motors were our most expensive purchase. However, we believe the cost is justified because of how important thrust was to the overall functionality of our car.</p>
     </div>
     <figure class="media narrow" style="max-width: 460px; margin: 20px 0 0;">
-      <img src="media/thrust-test.jpg" alt="Thrust test stand clamped to a workbench with a propeller mounted, labeled">
+      <img src="media/thrust-test.jpg" alt="Thrust test stand">
       <figcaption>Thrust test stand</figcaption>
     </figure>
 
@@ -106,28 +101,28 @@
       <p>For our original design, we wanted two axes of rotation for the gimbal, an inner and outer axis. We designed the outer axis to be controlled by a servo and the inner axis by a small DC motor. However, as we continued researching, we realized that the outer axis was more important to the overall functionality of our car, as it was necessary for flipping onto the wall and driving forward/backward. The inner axis was only needed for driving sideways on the wall at sharper angles.</p>
       <p>We decided to design and assemble both axes but prioritize the functionality of the outer axis. However while testing, we realized that the DC motor did not have enough torque to rotate the inner axis under load. Additionally, because the inner axis was not fully secured, there was a lot of play in the system, causing the drone motor and propeller to move and damaging both the propeller and parts of the 3D-printed structure. We ultimately decided to remove the second axis entirely and replace it with a fixed center piece to avoid further damage. While this limits our ability to steer at large angles, we feel that the increased stability, reliability, and simplicity of the single-axis design outweigh the additional functionality of the second axis.</p>
     </div>
-    <div class="fig-row" style="max-width: 820px;">
-      <figure class="media"><img src="media/gimbal-damage-1.jpg" alt="Damaged 3D-printed inner-axis bearing mount on the gimbal ring"><figcaption><span class="todo">caption</span></figcaption></figure>
-      <figure class="media"><img src="media/gimbal-damage-2.jpg" alt="Chipped propeller blade tip"><figcaption><span class="todo">caption</span></figcaption></figure>
+    <div class="fig-set">
+      <figure class="media frame"><img src="media/gimbal-damage-1.jpg" alt="Torn up gimbal pivot point front propeller movement"><figcaption>Torn up gimbal pivot point front propeller movement</figcaption></figure>
+      <figure class="media frame"><img src="media/gimbal-damage-2.jpg" alt="Propeller damage from hitting gimbal pivot point"><figcaption>Propeller damage from hitting gimbal pivot point</figcaption></figure>
     </div>
 
     <div class="prose">
       <h3>3. Chassis Design</h3>
       <p>For our chassis design, we went through multiple iterations and fabrication methods. We started by using ⅛” MDF but realized that it was too flimsy. The chassis was starting to bow under the weight of the battery and was not rigid enough to hold the gimbals steady. We then switched to ¼” MDF, which was significantly sturdier but increased the weight of the chassis to 334 grams. We wanted something lighter and easier to manufacture, as making small design changes required us to find more MDF and recut the entire chassis.</p>
-      <p>We ultimately switched to our current design, which consists of five 3D-printed pieces connected by aluminum bars, creating a sturdy and lightweight chassis weighing 278 grams. This design reduced the weight of our chassis while maintaining structural rigidity. Another benefit was more easily making changes to individual components without having to recut the entire chassis.</p>
+      <p>We ultimately switched to our current design, which consists of five 3D-printed pieces connected by aluminum bars, creating a sturdy and lightweight chassis weighing 276 grams. This design reduced the weight of our chassis while maintaining structural rigidity. Another benefit was more easily making changes to individual components without having to recut the entire chassis.</p>
       <p>If we had more time and resources, we would have liked to design and outsource a carbon fiber chassis. However, we were still making changes to other components of our car and did not have enough time to finalize and outsource the design. Using 3D-printed components and aluminum bars was ultimately more cost-effective and gave us more flexibility to continue iterating throughout the design process.</p>
     </div>
     <figure class="media" style="max-width: 820px; margin-top: 20px;">
-      <img src="media/chassis-final.jpg" alt="Final chassis: five 3D-printed pieces joined by two aluminum bars">
+      <img src="media/chassis-final.jpg" alt="Final chassis">
       <figcaption>Final chassis</figcaption>
     </figure>
 
     <div class="prose">
-      <h3>4. Steering</h3>
-      <p><span class="todo">steering decision</span></p>
+      <h3>4. Steering &amp; Wheel Size</h3>
+      <p>When creating our mechanical design, we wanted to give our robot more capabilities besides driving forward and backwards. We did this by implementing front wheel steering. This allows the robot to drive left and right both on the wall and on the ground. For the steering, we were initially deciding between a rack and pinion, and a steering knuckle. The rack and pinion is what a lot of cars use, but the design constraint for us is that we had very little width to work with to have a rack. We didn't have access to the entire wheel base, we only had about an inch and a half for each wheel. Therefore we went for a steering knuckle where we used aluminum wire as part of the rotating linkage. The aluminum wire helped to lightweight the steering system. Our linkage length was 1.5 inches. This length was chosen to be relatively small but not too small where the linkages are bumping into each other.</p>
+      <p>The second design decision we made when it came to wheels was the diameter of the wheels. Again, for weight reasons we kept these relatively small, but they needed to be large enough so the gimbal could rotate a full 360. Originally, our outer diameter was 7.4in, which was enough for the gimbal to fully rotate when on the ground. However, when we were testing on the wall, the edge of the gimbal was hitting the ground. To fix this we increased our wheel diameter to 7.9 inches.</p>
     </div>
 
-    <!-- ===== Electrical ===== -->
     <div class="tabs-h" style="margin-top: 48px;"><span class="pill">Electrical</span></div>
     <div class="prose">
       <h3 style="margin-top: 0;">1. Buck Converter over the ESC Battery Eliminator Circuit</h3>
@@ -139,7 +134,6 @@
       <p>Our early gimbal prototypes ran on an Arduino Nano, but we outgrew it quickly as the car got more complex. The biggest limit was speed and memory. The Nano runs at 16 MHz with only 2 KB of RAM, and our Teensy 4.0 runs at 600 MHz with 1 MB of RAM and hardware floating point math. That headroom lets the Teensy read the IMU 400 times a second, run the filter that turns those readings into the car's tilt, and update both motors and all four servos without slowing down. Additionally, we could now connect to the car via WiFi with the Pi and no longer had to be tethered to the car with a cable.</p>
     </div>
 
-    <!-- ===== Software ===== -->
     <div class="tabs-h" style="margin-top: 48px;"><span class="pill">Software</span></div>
     <div class="prose">
       <h3 style="margin-top: 0;">1. Dynamics and Controls over RL</h3>
