@@ -86,9 +86,6 @@
         <h3>v3 · Smaller and cleaner</h3>
         <p>In version 3, we focussed on lightweighting, streamlining the gimbal design and making the mounting a lot simpler and lighter.</p>
       </div>
-      <figure class="media frame" data-ph="Picture still needed: gimbal v3. Save as media/gimbal-v3.png">
-        <img src="media/gimbal-v3.png" alt="Gimbal v3" onerror="this.parentElement.classList.add('missing')"><figcaption>Gimbal v3</figcaption>
-      </figure>
     </div>
 
     <div class="iter">
@@ -104,9 +101,6 @@
         <h3>v4.1 · Prop clearance</h3>
         <p>When we mounted the props to our v4 gimbal, we realized that the blade tips interfered with the gimbal when it was tilting along the second axis. To resolve this, we lowered the motors and propellers such that rotating the inner axis doesn’t cause any interference.</p>
       </div>
-      <figure class="media frame" data-ph="Picture still needed: gimbal v4.1 with the lowered motor. Save as media/gimbal-v4-1.png">
-        <img src="media/gimbal-v4-1.png" alt="Gimbal v4.1" onerror="this.parentElement.classList.add('missing')"><figcaption>Gimbal v4.1</figcaption>
-      </figure>
     </div>
   </div>
 </section>
@@ -136,9 +130,6 @@
         <h3>v2 · Securing and Lightweighting</h3>
         <p>To improve the mount of the wheels we used 28mm bore bearings which allowed us to screw two bolts through them. This made the wheel more secure. We still used the same wheel design though which was still very weak. Using only one bearing instead of two meant that the wheels had some bend. There was also not a cantilever which meant we had a weak point when the mount turned into the pin.</p>
       </div>
-      <figure class="media frame" data-ph="Picture still needed: wheel v2. Save as media/wheel-v2.png">
-        <img src="media/wheel-v2.png" alt="Wheel v2" onerror="this.parentElement.classList.add('missing')"><figcaption>Wheel v2</figcaption>
-      </figure>
     </div>
 
     <div class="iter">
@@ -187,7 +178,23 @@
   <div class="wrap">
     <h2>How much thrust does it take?</h2>
     <p class="lede">The key balance for our robot to be able to drive on the wall is the force balance between the friction from the thrust and the robot’s weight.</p>
-    <p><span class="todo">add the force-balance math in our own words: props pushing straight into the surface, and why the gimbals help</span></p>
+    <div class="grid-2" style="margin-top: 24px;">
+      <div>
+        <h3>Props pushing straight into the surface</h3>
+        <p>For a ramp at angle α, gravity pulls the robot down the slope with mg sin α. The friction force can resist up to μ times the normal force, and the normal force is the car's weight component plus the thrust T:</p>
+        <span class="eq">μ (mg cos α + T) ≥ mg sin α</span>
+        <span class="eq">T ≥ mg (sin α / μ − cos α)</span>
+        <p>On a vertical wall (when α = 90°) that becomes T ≥ mg / μ. Our sizing spreadsheet assumed μ ≈ 0.8, so the props need about 1.25 × the car's weight in thrust just to stick to the wall.</p>
+      </div>
+      <div>
+        <h3>Why the gimbals help</h3>
+        <p>If the thrust is tilted by angle θ away from the wall's normal, part of it presses the car in and part of it lifts the car directly:</p>
+        <span class="eq">T (μ cos θ + sin θ) ≥ mg</span>
+        <p>The best tilt is tan θ = 1/μ, about 51° for μ = 0.8. At that angle the thrust needed drops to</p>
+        <span class="eq">T<sub>min</sub> = mg / √(1 + μ²) ≈ 0.78 mg</span>
+        <p>That's 38% less thrust than pushing straight in, which is the main reason the car has thrust-vectoring gimbals instead of fixed props.</p>
+      </div>
+    </div>
   </div>
 </section>
 
