@@ -12,16 +12,6 @@
 </head>
 <body data-page="home">
 
-<!--
-  Notes for the team
-  - The home page is only the landing hero + the 3D teardown. Everything else
-    lives on the other pages (nav is in js/nav.js).
-  - Hero animation: js/hero.js. Teardown: js/unfold.js (the .step cards below
-    drive it: add, remove or reorder them and the 3D sequence follows).
-  - Real CAD: export the whole Onshape assembly as one binary .glb and save it
-    as media/model/wallstreet.glb. Until then a stand-in model is shown.
--->
-
 <header class="site-head over-hero" id="site-head"></header>
 
 <div class="hero">
@@ -41,64 +31,46 @@
 
 <main>
 
-<!--
-  3D TEARDOWN
-  Each .step is one stop on the scroll.
-    data-group   which parts to highlight (props, motors, ducts, gimbal, chassis,
-                 wheels, or all). Several are allowed.
-    data-cam     "azimuth elevation distance" (degrees, degrees, x model radius)
-    data-explode 0 (assembled) to 1 (fully exploded)
-    data-free    "true" lets visitors drag the model around on that step
--->
 <section id="unfold" aria-label="Interactive 3D teardown of Wall Street">
   <div class="unfold-stage">
     <canvas id="unfold-canvas" aria-label="3D model of the Wall Street car"></canvas>
     <div class="unfold-title"><span class="eyebrow">Scroll to take it apart</span></div>
     <div class="unfold-loading">Loading model…</div>
-    <div class="unfold-note" hidden>Stand-in model generated from our layout dimensions. The full CAD will replace it.</div>
+    <figure class="media unfold-fallback">
+      <img src="media/cad-full.png" alt="Mechanical Diagram with labels" loading="lazy">
+      <figcaption>Mechanical Diagram with labels</figcaption>
+    </figure>
 
     <div class="step-cards" aria-live="polite">
       <article class="step" data-group="all" data-cam="35 22 3.0" data-explode="0">
-        <span class="kicker">00 · Wall Street</span>
-        <h2>Wall Street</h2>
-        <p><span class="todo">a sentence to open the teardown (for example what the car is, and "scroll to take it apart")</span></p>
+        <h2>Introduction</h2>
+        <p>This full assembly of the car, as you scroll you can view different parts!</p>
       </article>
       <article class="step" data-group="props ducts" data-cam="-25 50 3.4" data-explode="0.15">
-        <span class="kicker">01 · Propellers</span>
         <h2>Reverse Thrust Propellers</h2>
         <p>Two 10.5 × 5-inch, three-blade propellers, one rotating clockwise and the other counterclockwise, so their torques cancel and the car does not spin on the wall. Each propeller is housed in a 3D-printed structure and bolted directly onto the drone motor.</p>
-        <div class="spec"><span>10.5 × 5 in</span><span>3-blade</span><span>CW + CCW</span></div>
       </article>
       <article class="step" data-group="motors" data-cam="20 30 2.5" data-explode="0.25">
-        <span class="kicker">02 · Motors</span>
         <h2>T-Motor V3115 900KV</h2>
-        <p>Along with the propellers, we have two low-KV drone motors powered by a 6S LiPo battery. We ran numerous thrust tests with motors ranging from 650 KV to 1200 KV and found that lower-KV motors performed better with our larger propellers. We chose these motors because they were recommended for our propeller size and had published test data that we could reference.</p>
-        <div class="spec"><span>900 KV</span><span>6S LiPo</span></div>
+        <p>Along with the propellers, we have two low-KV drone motors powered by a 6S LiPo battery. We ran numerous thrust tests with motors ranging from 650 KV to 1400 KV and found that lower-KV motors performed better with our larger propellers. We chose these motors because they were recommended for our propeller size and had published test data that we could reference.</p>
       </article>
       <article class="step" data-group="gimbal ducts" data-cam="82 20 3.2" data-explode="0.3">
-        <span class="kicker">03 · Thrust vectoring</span>
         <h2>Single-Axis Gimbals</h2>
         <p>Each propeller sits in a ring that is rotated about a single axis using a servo. Originally, we designed a gimbal with two axes of rotation but decided to simplify the design to a single axis to reduce weight and mechanical complexity. Tilting the propellers allows the thrust to both press the car into the wall and push it along the wall. At the optimal tilt angle of approximately 51°, the car requires 38% less thrust compared to pushing directly into the wall.</p>
-        <div class="spec"><span>1 axis per prop</span><span>≈ 51° optimal tilt</span></div>
       </article>
       <article class="step" data-group="chassis" data-cam="20 58 4.6" data-explode="0.4">
-        <span class="kicker">04 · Chassis</span>
         <h2>Frame</h2>
-        <p>A 14.23 × 22.4-inch frame holds all the components. The two propellers are positioned 14 inches apart along the centerline of the car. <span class="todo">this sentence was red in our doc: confirm the 14 in spacing</span> The 3D-printed parts use brass heat-set inserts, allowing us to easily disassemble and replace parts without stripping the threads.</p>
-        <div class="spec"><span>14.23 × 22.4 in</span><span>M3 heat-set inserts</span></div>
+        <p>A 14.23 × 22.4-inch frame holds all the components. The two propellers are positioned 14 inches apart along the centerline of the car. The 3D-printed parts use brass heat-set inserts, allowing us to easily disassemble and replace parts without stripping the threads.</p>
       </article>
       <article class="step" data-group="wheels" data-cam="120 22 3.8" data-explode="0.7">
-        <span class="kicker">05 · Wheels</span>
-        <h2>Wheels and steering</h2>
-        <p><span class="todo">a short paragraph on the wheels and front-wheel steering</span></p>
+        <h2>Wheels</h2>
+        <p>Each wheel has a 7.9-inch outer diameter. This diameter ensures that when the robot flips onto the wall, there is just a little bit of distance between the gimbal and floor to prevent it from scraping against the ground. The front wheels have the ability to steer using a four bar parallel linkage and servos. 28mm OD bearings allow the wheels to roll frictionless.</p>
       </article>
       <article class="step" data-group="all" data-cam="25 34 5.6" data-explode="1">
-        <span class="kicker">06 · Exploded</span>
         <h2>Exploded view</h2>
         <p><a href="mechanical.html">Mechanical design →</a></p>
       </article>
       <article class="step" data-group="all" data-cam="215 24 3.0" data-explode="0" data-free="true">
-        <span class="kicker">07 · Explore</span>
         <h2>Explore</h2>
         <p>Drag to rotate the model.</p>
       </article>
@@ -109,15 +81,13 @@
 
 <section class="next-band">
   <div class="wrap">
-    <span class="sec-num">Go deeper</span>
-    <h2>How we built it</h2>
-    <div class="link-cards" style="margin-top: 24px;">
-      <a href="project.html"><span class="n">01</span><b>The Project</b><span>Goals, features, motivations</span><span class="go">Overview →</span></a>
-      <a href="design.html"><span class="n">02</span><b>Design Process</b><span>Ideation, sprints, key decisions</span><span class="go">Process →</span></a>
-      <a href="mechanical.html"><span class="n">03</span><b>Mechanical</b><span>Chassis, gimbals, wheels, thrust analysis</span><span class="go">Mechanical →</span></a>
-      <a href="electrical.html"><span class="n">04</span><b>Electrical</b><span>Power system, schematics, wiring</span><span class="go">Electrical →</span></a>
-      <a href="software.html"><span class="n">05</span><b>Software</b><span>Firmware, controller, Wi-Fi bridge</span><span class="go">Software →</span></a>
-      <a href="budget.html"><span class="n">06</span><b>Budget</b><span>Bill of materials</span><span class="go">Budget →</span></a>
+    <div class="link-cards">
+      <a href="project.html"><b>The Project</b><span class="go">Overview →</span></a>
+      <a href="design.html"><b>Design Process</b><span class="go">Process →</span></a>
+      <a href="mechanical.html"><b>Mechanical</b><span class="go">Mechanical →</span></a>
+      <a href="electrical.html"><b>Electrical</b><span class="go">Electrical →</span></a>
+      <a href="software.html"><b>Software</b><span class="go">Software →</span></a>
+      <a href="budget.html"><b>Budget</b><span class="go">Budget →</span></a>
     </div>
   </div>
 </section>
@@ -136,6 +106,15 @@
   }
 }
 </script>
-<script type="module" src="js/unfold.js"></script>
+<script>
+  // If the 3D teardown can't run in this browser, show the picture and the cards as a list.
+  (function () {
+    var s = document.getElementById('unfold');
+    window.__unfoldFail = function () { if (!s.classList.contains('ready')) s.classList.add('no3d'); };
+    window.addEventListener('error', function (e) { if (e.filename && e.filename.indexOf('unfold.js') > -1) window.__unfoldFail(); });
+    setTimeout(function () { if (!s.classList.contains('started')) window.__unfoldFail(); }, 15000);
+  })();
+</script>
+<script type="module" src="js/unfold.js" onerror="__unfoldFail()"></script>
 </body>
 </html>

@@ -41,7 +41,18 @@ const ACCENT = new THREE.Color(0xd97757);
 const section = document.getElementById('unfold');
 const stage = section.querySelector('.unfold-stage');
 const canvas = document.getElementById('unfold-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+// index.html shows a still picture instead (class "no3d") if this script never
+// starts, or if the browser can't make a WebGL context (hardware acceleration
+// off, old browser, blocked CDN).
+section.classList.add('started');
+section.classList.remove('no3d');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+} catch (err) {
+  if (window.__unfoldFail) window.__unfoldFail();
+  throw err;
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setClearColor(0xffffff, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -291,6 +302,7 @@ function finishModel(meshes, joints = []) {
     names: () => console.table(meshes.map((m) => ({ mesh: m.name, group: m.userData.group }))),
   };
   ready = true;
+  section.classList.add('ready');
   readScroll();
 }
 
@@ -303,7 +315,7 @@ const loadingEl = section.querySelector('.unfold-loading');
 loader.load(MODEL_URL, (gltf) => useRoot(gltf.scene), undefined, () => {
   loadAssembly().then(useRoot).catch((err) => {
     console.warn('Wall Street CAD: falling back to the stand-in.', err);
-    section.querySelector('.unfold-note').hidden = false;
+    const note = section.querySelector('.unfold-note'); if (note) note.hidden = false;
     finishModel(buildStandIn());
   });
 });

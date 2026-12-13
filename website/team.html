@@ -4,15 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wall Street | Team</title>
-  <meta name="description" content="The Wall Street team and project resources: source code, CAD and schematics.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-page="team">
-
-<!-- Headshots live in media/team/<first-name>.jpg. -->
 
 <header class="site-head" id="site-head"></header>
 
@@ -28,7 +25,7 @@
 
 <section id="team">
   <div class="wrap">
-    <figure class="media" data-ph="Team photo: save as media/team.jpg" style="margin-bottom: 32px;">
+    <figure class="media narrow" data-ph="Team photo: save as media/team.jpg" style="margin-bottom: 32px; max-width: 680px;">
       <img src="media/team.jpg" alt="The Wall Street team with the car" onerror="this.parentElement.classList.add('missing')">
     </figure>
     <div class="team">
@@ -38,19 +35,57 @@
       <div class="card person"><div class="avatar"><img src="media/team/trevor.jpg" alt="Trevor McDonald"></div><b>Trevor McDonald</b><span class="role">Steering and Assembly Lead</span><p>Designing wheel mounts and steering, thrust test to calibrate controls</p></div>
       <div class="card person"><div class="avatar"><img src="media/team/prem.jpg" alt="Prem Sethumadhavan"></div><b>Prem Sethumadhavan</b><span class="role">Software and Controls Lead</span><p>Subassembly integration, dynamics and controls derivation</p></div>
     </div>
-    <p class="small muted" style="margin-top: 14px;"><span class="todo">the Project page says each person's learning goals are on this page: add a line each</span></p>
+  </div>
+</section>
+
+<section id="goals" class="tint">
+  <div class="wrap">
+    <h2>Learning Goals</h2>
+    <p class="prose">Our first draft of our learning goals was put into this chart, as the semester continued they had small changes and tweaks as shown to become our final goals.</p>
+    <div class="grid-2" style="margin-top: 20px; align-items: start;">
+      <figure class="media">
+        <img src="media/learning-goals.png" alt="Learning goals">
+        <figcaption>Learning goals</figcaption>
+      </figure>
+      <ul class="clean">
+        <li><b>Pia:</b> My main learning goals were to gain more experience with mechanical design, hand calculations, and controls. I was also interested in working on a novel project that would allow me to explore forward and inverse kinematics, Kalman filters, sensor fusion, PID/LQR control, or BLDC motors. If time allowed, I also wanted to explore reinforcement learning, SLAM, and path planning.</li>
+        <li><b>Rishika:</b> My main learning goal was to work on a complex mechanical design with multiple degrees of freedom. I also wanted to gain more experience integrating mechanical and electrical systems, as well as using FEA to inform my design decisions.</li>
+        <li><b>Aditi:</b> My main learning goals were to gain experience with PCB design, system integration, and reinforcement learning. I was also interested in working with controls and different types of controllers like PID. I would like to learn more about system integration as a whole and how each subsystem constrains and helps the others.</li>
+        <li><b>Trevor:</b> I think there was a lot that I didn't understand going into the project and that made it hard for it to be super precise with my learning goals. I mainly just wanted to gain more experience in all aspects of the project and I think I definitely achieved that. I really learned a lot about mechanical design working both on several iterations of the gimbal and the steering. I also learned a lot about how power actually goes through a system. All I'd done before was coinky doinky arduino things, and I learned a lot relating to current, buck converters to step down voltage, and a whole lot more about how to actually wire systems. Software was probably the part of this project where I learned the least, but I still got to do a little bit of reinforcement learning through Isaac Sim.</li>
+        <li><b>Prem:</b> My main learning goal was to gain more experience in the field of controls. I was also interested in exploring imitation learning and reinforcement learning, and potentially working with sim2real if we had the opportunity.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="reflections">
+  <div class="wrap">
+    <h2>Reflections</h2>
+    <div class="prose" style="margin-top: 16px;">
+      <h3 style="margin-top: 0;">Main Team Reflection</h3>
+      <p>Overall, each person on the team achieved their learning goals throughout the six weeks of PIE. Despite challenges with the motors, ESCs, and batteries, each person contributed to numerous aspects of the mechanical, electrical, and software systems.</p>
+      <p>One of the main challenges we faced happened nine days before the final presentation when two of the motor leads for our drone motors touched, causing a motor to short, heat up and smoke. After analyzing both the motors and the ESCs, we determined that the ESCs were likely damaged due to the way they were wired in series while sharing a common ground. We quickly ordered new ESCs and motors but learned that we needed more safety procedures in place to prevent similar issues in the future. We also realized how important it was that we had allocated two weeks for system integration and testing to account for unexpected failures.</p>
+      <p>While waiting for replacement parts, we turned this into an opportunity to improve other aspects of the project. We worked on the website, cleaned up the electrical system by organizing the wiring and soldering components onto protoboards, and replaced and strengthened several of our 3D-printed components, including parts of the steering system. This allowed us to continue making progress despite being unable to fully test the car.</p>
+      <p>If we were to do this project again, we would put more safety procedures in place earlier and also order extra or additional parts to start instead of waiting for parts to break and having to pause testing. Overall, we are proud of what we accomplished within six weeks and how we worked together to overcome unexpected challenges while developing both our technical and teamwork skills.</p>
+      <h3>Individual Reflections</h3>
+      <ul class="clean">
+        <li><b>Pia:</b> I was able to fulfill a lot of my learning goals through this project. I was able to gain experience in mechanical design as well as hand calculations and controls for flipping onto the wall. Additionally, I learnt to work with BLDC motors, PID control for the RC controller, and reinforcement learning for flipping onto the wall. It was also a great learning experience to work with 3 people I had never worked with before and working on a long larger group project. We definitely had some challenges, but the vibe on the team was great.</li>
+        <li><b>Rishika:</b> Through this project, I was able to learn more about mechanical and electrical integration and mechanical calculation. I really enjoyed the experience and happy I gained more experience working with people.</li>
+        <li><b>Aditi:</b> I learned a lot about <span class="todo">finish Aditi's reflection</span></li>
+        <li><b>Trevor:</b> I think my PIE experience will be one of my best project teamming experiences at Olin. I loved how I was able to learn from everyone on the team and no one on the team was afraid to speak up when they thought something could be done differently or when they didn't understand something. That made it so much easier for me to feel like I could speak up. This also made it much easier for me to learn stuff and actually put time and effort into this project. It was 100% worth it!</li>
+        <li><b>Prem:</b> This project was a great experience and I learned how to work with other people much better.</li>
+      </ul>
+    </div>
   </div>
 </section>
 
 <section id="resources" class="tint">
   <div class="wrap">
-    <span class="sec-num">Resources</span>
-    <h2>More resources</h2>
+    <h2>Resources</h2>
     <div class="link-cards" style="margin-top: 24px;">
-      <a href="https://github.com/aditilagisetty/PIE-wall-street"><span class="n">Code</span><b>GitHub repository</b><span>Firmware, controller, Pi bridge, wiring files</span><span class="go">Open on GitHub ↗</span></a>
-      <a href="https://cad.onshape.com/documents/d01300b0be400caf5ba0e453/w/da5e24c2c47a5487e094c22f/e/36a114b08eb672235acaaba4"><span class="n">CAD</span><b>Onshape document</b><span>Full assembly <span class="todo">make the document public</span></span><span class="go">Open in Onshape ↗</span></a>
-      <a href="media/wallstreet_wiring.pdf"><span class="n">Electrical</span><b>Wiring schematic</b><span>KiCad schematic (PDF)</span><span class="go">Open PDF ↗</span></a>
-      <a href="#resources"><span class="n">Reviews</span><b>Design review slides</b><span><span class="todo">link to our design review slides, then point this card's href at it</span></span><span class="go">Open ↗</span></a>
+      <a href="https://github.com/aditilagisetty/PIE-wall-street"><span class="n">Code</span><b>GitHub repository</b><span class="go">Open on GitHub ↗</span></a>
+      <a href="https://cad.onshape.com/documents/d01300b0be400caf5ba0e453/w/da5e24c2c47a5487e094c22f/e/ead0103faedd3d43228e036a?renderMode=0&amp;uiState=6b1f003d8779f6ed2338437c"><span class="n">CAD</span><b>Onshape document</b><span class="go">Open in Onshape ↗</span></a>
+      <a href="media/wallstreet_wiring.pdf"><span class="n">Electrical</span><b>Wiring schematic</b><span class="go">Open PDF ↗</span></a>
     </div>
   </div>
 </section>

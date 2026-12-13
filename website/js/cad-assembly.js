@@ -2,8 +2,8 @@
 //
 // Onshape exported every part as its own .glb, in its Part Studio's
 // coordinates. PLACEMENTS holds each part occurrence's transform, read from the
-// Onshape assembly "Full_Assembly (CF chassis)" (WallStreet document) on
-// 2026-12-04. Each row is the top three rows of the 4x4 transform:
+// Onshape assembly "Full_Assembly" (WallStreet document) on 2026-12-13,
+// after the switch to the Gimbal v5 single-axis center bar. Each row is the top three rows of the 4x4 transform:
 //   r00, r01, r02, tx,  r10, r11, r12, ty,  r20, r21, r22, tz
 // with translations in millimetres, Onshape axes (z up). An optional third
 // field names the joint (below) the part moves with.
@@ -21,17 +21,14 @@
 
 export const PART_DIR = 'media/model/parts/';
 
-// Names: 'prop' is the black 3-blade propeller (Onshape "Part 1", 235 x 207 mm);
-// 'inner-gimbal-bar' is the white bar across the ring that holds the motor ("Part 49").
+// Names: 'prop' is the black 3-blade propeller (Props C10.5*5 "Part 1");
+// 'center-bar' is Gimbal v5 "Part 49", the fixed bar across the ring that holds
+// the motor; 'servo' is the gimbal servo. The motor is hidden in the Onshape
+// assembly but kept here, placed with its Bell_Cap transform.
 // group: which unfold step a part belongs to (see PART_GROUPS in unfold.js).
 // Parts that tilt with the gimbal ring are 'ducts' so they rock together.
 export const GROUPS = {
-  'part-4': 'chassis', 'part-5': 'chassis',
-  'part-2': 'wheels', 'part-3': 'wheels',
-  'inner-gimbal-bar': 'ducts', 'part-1-boss': 'ducts', 'part-36': 'ducts', 'part-46': 'ducts', 'part-48': 'ducts',
-  'battery-tray': 'chassis', 'imu-mount': 'chassis',
-  'inner-gimbal-mount': 'ducts', 'motor-3115': 'motors', 'part-1-motor-mount': 'gimbal',
-  'm3-clearance-hole': 'gimbal', 'part-34': 'gimbal', 'part-43': 'gimbal', 'part-45': 'gimbal',
+  'part-2': 'wheels', 'part-3': 'wheels', 'wheel': 'wheels', 'gimbal-ring': 'ducts', 'center-bar': 'ducts', 'part-46': 'ducts', 'gimbal-part-1': 'ducts', 'motor-3115': 'motors', 'prop': 'props', 'm3-clearance-hole': 'gimbal', 'part-45': 'gimbal', 'part-34': 'gimbal', 'part-43': 'gimbal', 'gimbal-mount': 'gimbal', 'servo-mount': 'gimbal', 'gimbal-mount-servo': 'gimbal', 'servo': 'gimbal', 'battery-tray': 'chassis', 'imu-mount': 'chassis',
 };
 
 // Joints, from the revolute mates in the Onshape assembly (mm, Onshape axes).
@@ -48,16 +45,16 @@ export const GROUPS = {
 //              pivots and the motor on its bar; it only comes apart when the
 //              whole car is exploded.
 export const JOINTS = [
-  { name: 'unit1', type: 'unit', origin: [-61.7, -177.1, 93.4], axis: [1, 0, 0] },
-  { name: 'unit2', type: 'unit', origin: [-71.5, 188.7, 93.4], axis: [1, 0, 0] },
-  { name: 'gimbal1', type: 'tilt', parent: 'unit1', origin: [-208.7, -177.1, 93.4], axis: [1, 0, 0], rest: 43.96 },
-  { name: 'gimbal2', type: 'tilt', parent: 'unit2', origin: [75.5, 188.7, 93.4], axis: [1, 0, 0] },
-  { name: 'prop1', type: 'spin', parent: 'gimbal1', origin: [-61.7, -164.7, 108.4], axis: [0, 0.6941, 0.7199], dir: 1 },
-  { name: 'prop2', type: 'spin', parent: 'gimbal2', origin: [-71.5, 203.5, 106], axis: [0, 0.7614, 0.6482], dir: -1 },
-  { name: 'wheelR1', type: 'wheel', origin: [133, -234.7, -7.6], axis: [1, 0, 0] },
-  { name: 'wheelR2', type: 'wheel', origin: [133, 246.3, -7.6], axis: [1, 0, 0] },
-  { name: 'wheelL1', type: 'wheel', origin: [-266.2, -234.7, -7.6], axis: [1, 0, 0] },
-  { name: 'wheelL2', type: 'wheel', origin: [-266.2, 246.3, -7.6], axis: [1, 0, 0] },
+  {name: 'unit1', type: 'unit', origin: [-61.7, -177.1, 93.4], axis: [1, 0, 0]},
+  {name: 'gimbal1', type: 'tilt', parent: 'unit1', origin: [-208.7, -177.1, 93.4], axis: [1, 0, 0], rest: -1.2},
+  {name: 'prop1', type: 'spin', parent: 'gimbal1', origin: [-61.7, -177.7, 112.8], axis: [0, -0.0304, 0.9995], dir: 1},
+  {name: 'unit2', type: 'unit', origin: [-71.5, 188.7, 93.4], axis: [1, 0, 0]},
+  {name: 'gimbal2', type: 'tilt', parent: 'unit2', origin: [75.5, 188.7, 93.4], axis: [1, 0, 0], rest: 4.2},
+  {name: 'prop2', type: 'spin', parent: 'gimbal2', origin: [-71.5, 190.3, 112.8], axis: [0, 0.0829, 0.9966], dir: -1},
+  {name: 'wheelR2', type: 'wheel', origin: [133.0, 246.3, -7.6], axis: [1, 0, 0]},
+  {name: 'wheelL1', type: 'wheel', origin: [-266.2, -234.7, -7.6], axis: [1, 0, 0]},
+  {name: 'wheelL2', type: 'wheel', origin: [-266.2, 246.3, -7.6], axis: [1, 0, 0]},
+  {name: 'wheelR1', type: 'wheel', origin: [133.0, -238.4, -7.6], axis: [1, 0, 0]},
 ];
 
 // Site palette for the model (replaces Onshape's appearance colours).
@@ -72,77 +69,68 @@ export const PALETTE = {
 export const COLORS = {
   // frame: printed plastic in gray, the two aluminum side bars light gray
   'center-frame': 'gray', 'corner-node-1': 'gray', 'corner-node-2': 'gray', 'corner-node-3': 'gray', 'corner-node-4': 'gray',
-  'battery-tray': 'gray', 'imu-mount': 'gray', 'part-4': 'gray', 'part-5': 'gray',
+  'battery-tray': 'gray', 'imu-mount': 'gray',
   'al-extrusion-l': 'aluminum', 'al-extrusion-r': 'aluminum',
   // wheels
   'wheel': 'black', 'part-2': 'gray', 'part-3': 'gray',
-  // gimbal: fixed side
-  'gimbal-mount': 'black', 'gimbal-mount-servo': 'black', 'servo-mount': 'white',
-  'part-1-motor-mount': 'gray', 'm3-clearance-hole': 'gray', 'part-34': 'gray', 'part-43': 'gray', 'part-45': 'gray',
-  // gimbal: tilting side (ring orange, all inner-axis parts white)
-  'gimbal-ring': 'orange', 'inner-gimbal-bar': 'white', 'inner-gimbal-mount': 'white',
-  'part-1-boss': 'white', 'part-36': 'white', 'part-46': 'white', 'part-48': 'white',
+  // gimbal: fixed side (mounts and the servo)
+  'gimbal-mount': 'black', 'gimbal-mount-servo': 'black', 'servo-mount': 'white', 'servo': 'black',
+  'm3-clearance-hole': 'gray', 'part-34': 'gray', 'part-43': 'gray', 'part-45': 'gray',
+  // gimbal: tilting side (ring orange, the fixed center bar that holds the motor white)
+  'gimbal-ring': 'orange', 'center-bar': 'white', 'part-46': 'white', 'gimbal-part-1': 'white',
   // propulsion
   'prop': 'black',
   'motor-3115': { default: 'black', Shaft: 'gray', Stator_Core: 'gray', Stator_Ring: 'gray' },
 };
 
 export const PLACEMENTS = `
-part-3:0,0,1,143.2,-1,0,0,-234.7,0,-1,0,-7.6
-part-4:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-part-5:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-wheel:0,0,1,143.2,0.8856,0.4645,0,-234.7,-0.4645,0.8856,0,-7.6:wheelR1
-part-3:0,0,1,143.2,-1,0,0,246.3,0,-1,0,-7.6
-wheel:0,0,-1,-276.4,0.7807,0.625,0,246.3,0.625,-0.7807,0,-7.6:wheelL2
-part-3:0,0,-1,-276.4,1,0,0,246.3,0,-1,0,-7.6
-part-2:0,0,-1,-276.4,1,0,0,-234.7,0,-1,0,-7.6
-wheel:0,0,1,143.2,-0.9584,-0.2854,0,246.3,0.2854,-0.9584,0,-7.6:wheelR2
-part-2:0,0,1,143.2,-1,0,0,-234.7,0,-1,0,-7.6
-part-2:0,0,1,143.2,-1,0,0,246.3,0,-1,0,-7.6
-part-3:0,0,-1,-276.4,1,0,0,-234.7,0,-1,0,-7.6
-wheel:0,0,-1,-276.4,0.6472,-0.7623,0,-234.7,-0.7623,-0.6472,0,-7.6:wheelL1
-part-2:0,0,-1,-276.4,1,0,0,246.3,0,-1,0,-7.6
-al-extrusion-l:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-battery-tray:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-imu-mount:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-corner-node-4:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-al-extrusion-r:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-corner-node-3:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-center-frame:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-corner-node-2:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-corner-node-1:1,0,0,-66.6,0,1,0,5.8,0,0,1,39.4
-gimbal-ring:0,1,0,-61.7,-0.7199,0,0.6941,-182.9,0.6941,0,0.7199,87.4:gimbal1
-part-36:0,1,0,-61.7,-0.7199,0,0.6941,-182.9,0.6941,0,0.7199,87.4:gimbal1
-m3-clearance-hole:0,1,0,-65.2,-1,0,0,-177.1,0,0,1,85.1:unit1
-part-48:0,1,0,-61.7,-0.7199,0,0.6941,-182.9,0.6941,0,0.7199,87.4:gimbal1
-part-1-boss:0,1,0,-61.7,-0.7199,0,0.6941,-182.9,0.6941,0,0.7199,87.4:gimbal1
-inner-gimbal-bar:0,1,0,-61.7,-0.7199,0,0.6941,-182.9,0.6941,0,0.7199,87.4:gimbal1
-part-45:0,1,0,-65.2,-1,0,0,-177.1,0,0,1,85.1:unit1
-prop:0.7941,-0.6078,0,-61.7,0.4376,0.5716,0.6941,-163.6,-0.4219,-0.5512,0.7199,107.4:prop1
-part-34:0,1,0,-65.2,-1,0,0,-177.1,0,0,1,85.1:unit1
-inner-gimbal-mount:0,1,0,-61.7,-0.7199,0,0.6941,-182.9,0.6941,0,0.7199,87.4:gimbal1
-gimbal-mount:0,1,0,-65.2,-1,0,0,-177.1,0,0,1,85.1:unit1
-motor-3115:0,1,0,-61.7,-0.7199,0,0.6941,-186.4,0.6941,0,0.7199,83.8:gimbal1
-servo-mount:0,1,0,-65.2,-1,0,0,-177.1,0,0,1,85.1:unit1
-part-46:0,1,0,-61.7,-0.7199,0,0.6941,-182.9,0.6941,0,0.7199,87.4:gimbal1
-gimbal-mount-servo:0,1,0,-65.2,-1,0,0,-177.1,0,0,1,85.1:unit1
-part-43:0,1,0,-65.2,-1,0,0,-177.1,0,0,1,85.1:unit1
-part-1-motor-mount:0,0,-1,116.5,0,1,0,-163.1,1,0,0,98.4:unit1
-gimbal-ring:0,-1,0,-71.5,0.6482,0,0.7614,182.4,-0.7614,0,0.6482,88:gimbal2
-part-36:0,-1,0,-71.5,0.6482,0,0.7614,182.4,-0.7614,0,0.6482,88:gimbal2
-m3-clearance-hole:0,-1,0,-68,1,0,0,188.7,0,0,1,85.1:unit2
-part-48:0,-1,0,-71.5,0.6482,0,0.7614,182.4,-0.7614,0,0.6482,88:gimbal2
-part-1-boss:0,-1,0,-71.5,0.6482,0,0.7614,182.4,-0.7614,0,0.6482,88:gimbal2
-inner-gimbal-bar:0,-1,0,-71.5,0.6482,0,0.7614,182.4,-0.7614,0,0.6482,88:gimbal2
-part-45:0,-1,0,-68,1,0,0,188.7,0,0,1,85.1:unit2
-prop:0.4744,0.8803,0,-71.5,-0.5706,0.3076,0.7614,203.5,0.6703,-0.3613,0.6482,106:prop2
-part-34:0,-1,0,-68,1,0,0,188.7,0,0,1,85.1:unit2
-inner-gimbal-mount:0,-1,0,-71.5,0.6482,0,0.7614,182.4,-0.7614,0,0.6482,88:gimbal2
-gimbal-mount:0,-1,0,-68,1,0,0,188.7,0,0,1,85.1:unit2
-motor-3115:0,-1,0,-71.5,0.6482,0,0.7614,178.6,-0.7614,0,0.6482,84.7:gimbal2
-servo-mount:0,-1,0,-68,1,0,0,188.7,0,0,1,85.1:unit2
-part-46:0,-1,0,-71.5,0.6482,0,0.7614,182.4,-0.7614,0,0.6482,88:gimbal2
-gimbal-mount-servo:0,-1,0,-68,1,0,0,188.7,0,0,1,85.1:unit2
-part-43:0,-1,0,-68,1,0,0,188.7,0,0,1,85.1:unit2
-part-1-motor-mount:0,0,1,-249.7,0,-1,0,174.7,1,0,0,98.4:unit2
+part-3:-0,0,1,143.2,-1,-0,-0,-234.7,0,-1,0,-7.6
+wheel:0,0,1,143.2,0.9398,0.3416,-0,-238.4,-0.3416,0.9398,0,-7.6:wheelR1
+part-3:-0,0,1,143.2,-1,0,-0,246.3,-0,-1,0,-7.6
+wheel:0,0,-1,-276.4,0.7807,0.625,0,246.3,0.625,-0.7807,-0,-7.6:wheelL2
+part-3:0,0,-1,-276.4,1,0,0,246.3,0,-1,-0,-7.6
+part-2:0,0,-1,-276.4,1,0,0,-234.7,0,-1,-0,-7.6
+wheel:0,-0,1,143.2,0.3597,-0.9331,-0,246.3,0.9331,0.3597,0,-7.6:wheelR2
+part-2:-0,0,1,143.2,-1,0,-0,246.3,-0,-1,0,-7.6
+part-3:0,0,-1,-276.4,1,0,0,-234.7,0,-1,-0,-7.6
+wheel:-0,0,-1,-276.4,-0.9741,0.2262,0,-234.7,0.2262,0.9741,-0,-7.6:wheelL1
+part-2:0,0,-1,-276.4,1,0,0,246.3,0,-1,-0,-7.6
+part-2:-0,0,1,143.2,-1,-0,-0,-234.7,0,-1,0,-7.6
+al-extrusion-l:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+battery-tray:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+imu-mount:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+corner-node-4:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+al-extrusion-r:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+corner-node-3:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+center-frame:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+corner-node-2:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+corner-node-1:1,0,-0,-66.6,-0,1,-0,5.8,0,0,1,39.4
+gimbal-ring:-0,1,0,-61.7,-0.9995,-0,-0.0304,-176.9,-0.0304,-0,0.9995,85.1:gimbal1
+m3-clearance-hole:-0,1,-0,-65.2,-1,-0,-0,-177.1,-0,0,1,85.1:unit1
+gimbal-part-1:-0,1,0,-61.7,-0.9995,-0,-0.0304,-176.9,-0.0304,-0,0.9995,85.1:gimbal1
+center-bar:-0,1,0,-61.7,-0.9995,-0,-0.0304,-176.9,-0.0304,-0,0.9995,85.1:gimbal1
+part-45:-0,1,-0,-65.2,-1,-0,-0,-177.1,-0,0,1,85.1:unit1
+prop:-0.0028,1,0,-61.7,-0.9995,-0.0028,-0.0304,-177.7,-0.0304,-0.0001,0.9995,112.8:prop1
+part-34:-0,1,-0,-65.2,-1,-0,-0,-177.1,-0,0,1,85.1:unit1
+gimbal-mount:-0,1,-0,-65.2,-1,-0,-0,-177.1,-0,0,1,85.1:unit1
+motor-3115:-0,1,0,-61.7,-0.9995,-0,-0.0304,-176.7,-0.0304,-0,0.9995,80.1:gimbal1
+servo-mount:-0,1,-0,-65.2,-1,-0,-0,-177.1,-0,0,1,85.1:unit1
+part-46:-0,1,0,-61.7,-0.9995,-0,-0.0304,-176.9,-0.0304,-0,0.9995,85.1:gimbal1
+gimbal-mount-servo:-0,1,-0,-65.2,-1,-0,-0,-177.1,-0,0,1,85.1:unit1
+part-43:-0,1,-0,-65.2,-1,-0,-0,-177.1,-0,0,1,85.1:unit1
+servo:0,0,-1,116.5,0,1,0,-163.1,1,-0,0,98.4:unit1
+gimbal-ring:0,-1,0,-71.5,0.9966,0,0.0829,188.0,-0.0829,0,0.9966,85.2:gimbal2
+m3-clearance-hole:0,-1,-0,-68.0,1,0,-0,188.7,0,-0,1,85.1:unit2
+gimbal-part-1:0,-1,0,-71.5,0.9966,0,0.0829,188.0,-0.0829,-0,0.9966,85.2:gimbal2
+center-bar:0,-1,0,-71.5,0.9966,0,0.0829,188.0,-0.0829,-0,0.9966,85.2:gimbal2
+part-45:0,-1,-0,-68.0,1,0,-0,188.7,0,-0,1,85.1:unit2
+prop:0.4744,0.8803,0,-71.5,-0.8773,0.4728,0.0829,190.3,0.0729,-0.0393,0.9966,112.8:prop2
+part-34:0,-1,-0,-68.0,1,0,-0,188.7,0,-0,1,85.1:unit2
+gimbal-mount:0,-1,-0,-68.0,1,0,-0,188.7,0,-0,1,85.1:unit2
+motor-3115:0,-1,0,-71.5,0.9966,0,0.0829,187.6,-0.0829,-0,0.9966,80.1:gimbal2
+servo-mount:0,-1,-0,-68.0,1,0,-0,188.7,0,-0,1,85.1:unit2
+part-46:0,-1,0,-71.5,0.9966,0,0.0829,188.0,-0.0829,-0,0.9966,85.2:gimbal2
+gimbal-mount-servo:0,-1,-0,-68.0,1,0,-0,188.7,0,-0,1,85.1:unit2
+part-43:0,-1,-0,-68.0,1,0,-0,188.7,0,-0,1,85.1:unit2
+servo:-0,-0,1,-249.7,0,-1,-0,174.7,1,0,0,98.4:unit2
 `;

@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wall Street | Mechanical</title>
-  <meta name="description" content="Mechanical design of Wall Street: chassis, gimbals and propellers, steering, wheels and analysis.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -18,9 +17,9 @@
   <div class="wrap">
     <div class="crumbs"><a href="index.html">Home</a> / Subsystems / Mechanical</div>
     <h1>Mechanical Design</h1>
-    <p class="lede">At the center of the mechanical design lies the mass of the robot. Every part needed to be designed having structural rigidity and lightweighting in mind. Every gram has to be held up by thrust and friction. This page goes over chassis, gimbal, steering, and wheel design and analysis.</p>
+    <p class="lede">The mechanical design revolves around the mass of the robot. Every part needed to be designed having structural rigidity and lightweighting in mind since every gram has to be held up by thrust and friction. This page goes over chassis, gimbal, steering, and wheel design and analysis.</p>
     <nav class="subnav" aria-label="On this page">
-      <a href="#overview">Overview</a><a href="#propulsion">Gimbals and props</a><a href="#gimbal">Gimbal</a><a href="#steering">Steering and wheels</a><a href="#housing">Electronics housing</a><a href="#layout">Layout</a><a href="#analysis">Thrust analysis</a><a href="index.html#unfold">3D teardown ↗</a>
+      <a href="#overview">Overview</a><a href="#propulsion">Gimbals and props</a><a href="#gimbal">Gimbal</a><a href="#steering">Wheels and steering</a><a href="#mounts">Battery and IMU mount</a><a href="#analysis">Thrust analysis</a><a href="index.html#unfold">3D teardown ↗</a>
     </nav>
   </div>
 </div>
@@ -29,11 +28,14 @@
 
 <section id="overview">
   <div class="wrap">
-    <span class="sec-num">01 · Overview</span>
     <h2>The whole car</h2>
     <figure class="media" style="margin-top: 20px;">
-      <img src="media/cad-full.png" alt="Labeled CAD render of the full car: rotating gimbals, drone motors and propellers, front wheels and steering, back wheels, battery/IMU mounting, servo drivers for rotation">
-      <figcaption>Full CAD render · <a href="https://cad.onshape.com/documents/d01300b0be400caf5ba0e453/w/da5e24c2c47a5487e094c22f/e/36a114b08eb672235acaaba4">Onshape</a> <span class="todo">make the Onshape document public so this link works for everyone</span></figcaption>
+      <img src="media/cad-full.png" alt="Mechanical Diagram with labels">
+      <figcaption>Mechanical Diagram with labels · <a href="https://cad.onshape.com/documents/d01300b0be400caf5ba0e453/w/da5e24c2c47a5487e094c22f/e/ead0103faedd3d43228e036a?renderMode=0&amp;uiState=6b1f003d8779f6ed2338437c">Onshape</a></figcaption>
+    </figure>
+    <figure class="media" style="margin-top: 20px;">
+      <img src="media/cad-exploded.png" alt="Blown up CAD Model showing assembly and various components">
+      <figcaption>Blown up CAD Model showing assembly and various components</figcaption>
     </figure>
     <div class="grid-3" style="margin-top: 24px;">
       <div class="card"><h4>Frame</h4><p>The frame is an optimized shape for weight saving while remaining rigid, with the final weight only being 276g (10.5% of total weight). We used aluminum extrusions in addition to 3D printed plastic parts to build the 14.23 × 22.4-inch frame. The center of the chassis houses the LiPo battery as well as most of the electronics. Remaining electronics like the ESCs and buck converter are mounted to the aluminum extrusion on the right of the chassis.</p></div>
@@ -45,262 +47,147 @@
 
 <section id="propulsion" class="tint">
   <div class="wrap">
-    <span class="sec-num">02 · Propulsion</span>
     <h2>Gimbals and propellers</h2>
-    <div class="grid-2" style="margin-top: 20px;">
+    <div class="iter">
       <div>
-        <p>On the chassis, we have 2 gimbals, each with a T-Motor V3115 900KV BLDC motor spinning a 10.5 × 5 inch prop. We use one clockwise and one counter-clockwise prop so their reaction torques cancel. The gimbal itself is essentially a printed ring with a cross-beam through the center holding the motor and prop. The ring’s inner diameter is sized to be slightly larger than the prop and allows the prop for rotation within it. Its function is to protect the prop from hitting anything as well as mounting for the inner axis.</p>
+        <p>On the chassis, we have 2 gimbals, each with a T-Motor V3115 900KV BLDC motor spinning a 10.5 × 5 inch prop. We use one clockwise and one counter-clockwise prop so their reaction torques cancel. The gimbal itself is essentially a printed ring with a cross-beam through the center holding the motor and prop. The ring’s inner diameter is sized to be slightly larger than the prop and allows the prop for rotation within it. Its function is to protect the prop from hitting anything.</p>
       </div>
-      <figure class="media">
-        <img src="media/prop-attachment.png" alt="Exploded CAD view of the propeller and motor attaching to the gimbal cross-beam and ring">
-        <figcaption>Propeller attachment</figcaption>
-      </figure>
+      <figure class="media frame"><img src="media/prop-attachment.png" alt="Propeller attachment"><figcaption>Propeller attachment</figcaption></figure>
     </div>
   </div>
 </section>
 
 <section id="gimbal">
   <div class="wrap">
-    <span class="sec-num">03 · Thrust vectoring</span>
     <h2>Thrust-vectoring gimbal</h2>
     <p class="lede">We iterated on the gimbal design many times. We have 5 different versions and ended with a single tilt axis design.</p>
-    <div class="grid-2" style="margin-top: 20px;">
-      <div class="card">
-        <h4>v1–v2</h4>
-        <p>We used a servo to drive the gimbal frame directly, and a DC gearmotor with a magnetic encoder driven by a motor controller and Arduino Nano to turn the inner axis. It worked, but the encoder only measures relative motion, so the inner axis had to start level everytime it got power and it added a significant amount of extra weight and complexity that we realized wasn’t worth the minimal benefits. The only benefit of the inner axis would be to be able to drive sideways on walls.</p>
-      </div>
-      <div class="card">
-        <h4>v3</h4>
-        <p>In version 3, we focussed on lightweighting, streamlining the gimbal design and making the mounting a lot simpler and lighter.</p>
-      </div>
-      <div class="card">
-        <h4>v4</h4>
-        <p>In v4, we redesigned the gimbal from scratch to make it 1 piece, since 3D printing the gimbal in 1 piece improves its structural rigidity significantly.</p>
-      </div>
-      <div class="card">
-        <h4>v4.1</h4>
-        <p>When we mounted the props to our v4 gimbal, we realized that the blade tips interfered with the gimbal when it was tilting along the second axis. To resolve this, we lowered the motors and propellers such that rotating the inner axis doesn’t cause any interference.</p>
-      </div>
-      <div class="card accent">
-        <h4>Final · One axis</h4>
+
+    <div class="iter final">
+      <div>
+        <h3>Final · One axis</h3>
         <p>The final gimbal only has 1 axis or rotation. We decided to remove the inner axis since the DC motor controlling it didn’t have enough stall torque which allowed the inner axis to rotate while the props were activated. We also realized that the benefits of the inner axis, which is mainly to allow the robot to drive on the wall sideways, do not outweigh the extra effort needed to implement it.</p>
       </div>
+      <figure class="media frame"><img src="media/gimbal-v5.png" alt="Gimbal v5 (final)"><figcaption>Gimbal v5 (final)</figcaption></figure>
     </div>
-    <div class="grid-4" style="margin-top: 20px;">
-      <figure class="media"><img src="media/gimbal-v1.png" alt="CAD of gimbal v1: square frame with servo and spur-geared inner bar"><figcaption>Gimbal v1</figcaption></figure>
-      <figure class="media"><img src="media/gimbal-v2.png" alt="CAD of gimbal v2: round ring with servo mount and inner bar"><figcaption>Gimbal v2 <span class="todo">our doc places this image with v3; confirm the version</span></figcaption></figure>
-      <figure class="media"><img src="media/gimbal-v4.png" alt="CAD of gimbal v4: one-piece ring with servo outer axis and motor-driven inner axis"><figcaption>Gimbal v4</figcaption></figure>
-      <figure class="media"><img src="media/gimbal-v5.png" alt="CAD of the final single-axis gimbal with a fixed center piece"><figcaption>Gimbal v5 (final)</figcaption></figure>
+
+    <div class="iter">
+      <div>
+        <h3>v1–v2 · Servo + DC gearmotor</h3>
+        <p>We used a servo to drive the gimbal frame directly, and a DC gearmotor with a magnetic encoder driven by a motor controller and Arduino Nano to turn the inner axis. It worked, but the encoder only measures relative motion, so the inner axis had to start level everytime it got power and it added a significant amount of extra weight and complexity that we realized wasn’t worth the minimal benefits. The only benefit of the inner axis would be to be able to drive sideways on walls.</p>
+      </div>
+      <div class="pics">
+        <figure class="media frame"><img src="media/gimbal-v1.png" alt="v1 Gimbal, Square with 2 axes"><figcaption>v1 Gimbal, Square with 2 axes</figcaption></figure>
+        <figure class="media frame"><img src="media/gimbal-v2.png" alt="v2 Gimbal, Circular with 1 axes"><figcaption>v2 Gimbal, Circular with 1 axes</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="iter">
+      <div>
+        <h3>v3 · Smaller and cleaner</h3>
+        <p>In version 3, we focussed on lightweighting, streamlining the gimbal design and making the mounting a lot simpler and lighter.</p>
+      </div>
+      <figure class="media frame" data-ph="Picture still needed: gimbal v3. Save as media/gimbal-v3.png">
+        <img src="media/gimbal-v3.png" alt="Gimbal v3" onerror="this.parentElement.classList.add('missing')"><figcaption>Gimbal v3</figcaption>
+      </figure>
+    </div>
+
+    <div class="iter">
+      <div>
+        <h3>v4 · All servos, two axes</h3>
+        <p>In v4, we redesigned the gimbal from scratch to make it 1 piece, since 3D printing the gimbal in 1 piece improves its structural rigidity significantly.</p>
+      </div>
+      <figure class="media frame"><img src="media/gimbal-v4.png" alt="Gimbal v4"><figcaption>Gimbal v4</figcaption></figure>
+    </div>
+
+    <div class="iter">
+      <div>
+        <h3>v4.1 · Prop clearance</h3>
+        <p>When we mounted the props to our v4 gimbal, we realized that the blade tips interfered with the gimbal when it was tilting along the second axis. To resolve this, we lowered the motors and propellers such that rotating the inner axis doesn’t cause any interference.</p>
+      </div>
+      <figure class="media frame" data-ph="Picture still needed: gimbal v4.1 with the lowered motor. Save as media/gimbal-v4-1.png">
+        <img src="media/gimbal-v4-1.png" alt="Gimbal v4.1" onerror="this.parentElement.classList.add('missing')"><figcaption>Gimbal v4.1</figcaption>
+      </figure>
     </div>
   </div>
 </section>
 
 <section id="steering" class="tint">
   <div class="wrap">
-    <span class="sec-num">04 · Steering and wheels</span>
-    <h2>Steering and wheels</h2>
-    <div class="grid-2" style="margin-top: 20px;">
-      <div>
-        <h3 style="margin-top: 0;">Steering</h3>
-        <p class="rw">Each front wheel turns on a printed knuckle, driven by its own servo through a linkage. We modeled a rack and pinion too, but it didn't save weight and added parts, so we kept the linkage. The two steering servos are mirror images, so the firmware flips one of them and a single steering angle turns both wheels the same way (±45° range in software).</p>
+    <h2>Wheels</h2>
 
-        <h3>Wheels</h3>
-        <h4>v1 · Initial wheel mounts</h4>
-        <p>The goal of the first wheel mounts were to get wheels on the chassis that allowed us to test the robot moving along the floor and a 45 degree plane. The pins were only pressure fitted with no method of securing the wheel pin on the other side. These were also very weak and were prone to snapping.</p>
-        <h4>v2 · Securing and lightweighting</h4>
-        <p>To improve the mount of the wheels we used 28mm bore bearings which allowed us to screw two bolts through them. This made the wheel more secure. We still used the same wheel design though which was still very weak. Using only one bearing instead of two meant that the wheels had some bend. There was also not a cantilever which meant we had a weak point when the mount turned into the pin.</p>
-        <h4>v3 · Improving wheel structure</h4>
-        <p>For v3, we took a different approach and focused on making sure the wheels were completely sturdy. We increased the thickness of the wheels to <span class="todo">__</span> mm, and made the spokes <span class="todo">__</span> mm thick. To remove the stress point between the 90 degree angle between the wheel pin and the mount, we swept an arc to increase the thickness of the mount.</p>
-        <h4>v4 · Refining lightweight</h4>
-        <p>V3 worked for structure, but our last goal was to cut 50g of weight off of each wheel. To do this, we cutout large portions of the mount, and changed the swept arc to a chamfer. The weight of the mount itself dropped from <span class="todo">__</span> g to <span class="todo">__</span> g. We also lightweight the wheels. We kept the five spokes but we thinned out parts of the wheel. All of our wheels use an adaptive cubic 5% infill and they weigh 44g each. This is down from 59g for the previous iteration.</p>
-        <h4>v5 · Steering of front wheels</h4>
-        <p>We had been working on front wheel steering in parallel with improving our wheel mounts, but due to our testing methodology, we didn’t add steering to the robot itself until it was able to flip onto the wall.</p>
-      </div>
+    <div class="iter final">
       <div>
-        <figure class="media tall" data-ph="media/cad-steering.png: knuckle + linkage CAD">
-          <img src="media/cad-steering.png" alt="CAD of the steering knuckles and linkage" onerror="this.parentElement.classList.add('missing')">
-          <figcaption><span class="todo">caption</span></figcaption>
-        </figure>
-        <figure class="media tall" data-ph="media/cad-wheel.png: final wheel and mount CAD or photo" style="margin-top: 16px;">
-          <img src="media/cad-wheel.png" alt="Final lightweight wheel and mount" onerror="this.parentElement.classList.add('missing')">
-          <figcaption><span class="todo">caption</span></figcaption>
-        </figure>
-        <figure class="media tall" data-ph="media/wheel-versions.jpg: wheels / mounts v1 to v4 side by side" style="margin-top: 16px;">
-          <img src="media/wheel-versions.jpg" alt="Wheel and mount versions side by side" onerror="this.parentElement.classList.add('missing')">
-          <figcaption><span class="todo">caption</span></figcaption>
-        </figure>
+        <h3>v5 · Steering of Front Wheels</h3>
+        <p>We had been working on front wheel steering in parallel with improving our wheel mounts, but due to our testing methodology, we didn’t add steering to the robot itself until it was able to flip onto the wall. Each of the front wheels turn on a steering knuckle that pivots on a kingpin. The servo drives the wheels through a parallelogram four bar linkage. The pushrod and the wheel design remain the same. Due to the constraints of the chassis, the front wheels can only turn together at a max of 35 degrees in either direction. The steering mechanism weighs 51g including the servo. This compares to the basic wheel mount that weights 60g. Albeit, some of the structural integrity is sacrificed, but not by a significant amount.</p>
+      </div>
+      <figure class="media frame"><img src="media/wheel-steering-exploded.png" alt="Steering Exploded Model"><figcaption>Steering Exploded Model</figcaption></figure>
+    </div>
+
+    <div class="iter">
+      <div>
+        <h3>v1 · Initial Wheel Mounts</h3>
+        <p>The goal of the first wheel mounts were to get wheels on the chassis that allowed us to test the robot moving along the floor and a 45 degree plane. The pins were only pressure fitted with no method of securing the wheel pin on the other side. These were also very weak and were prone to snapping.</p>
+      </div>
+      <figure class="media frame"><img src="media/wheel-v1.png" alt="Wheel v1"><figcaption>Wheel v1</figcaption></figure>
+    </div>
+
+    <div class="iter">
+      <div>
+        <h3>v2 · Securing and Lightweighting</h3>
+        <p>To improve the mount of the wheels we used 28mm bore bearings which allowed us to screw two bolts through them. This made the wheel more secure. We still used the same wheel design though which was still very weak. Using only one bearing instead of two meant that the wheels had some bend. There was also not a cantilever which meant we had a weak point when the mount turned into the pin.</p>
+      </div>
+      <figure class="media frame" data-ph="Picture still needed: wheel v2. Save as media/wheel-v2.png">
+        <img src="media/wheel-v2.png" alt="Wheel v2" onerror="this.parentElement.classList.add('missing')"><figcaption>Wheel v2</figcaption>
+      </figure>
+    </div>
+
+    <div class="iter">
+      <div>
+        <h3>v3 · Improving Wheel Structure</h3>
+        <p>For v3, we took a different approach and focused on making sure the wheels were completely sturdy. We increased the thickness of the outer rim of the wheels to 0.5in, and made the spokes 0.4in thick. To remove the stress point between the 90 degree angle between the wheel pin and the mount, we swept an arc to increase the thickness of the mount.</p>
+      </div>
+      <figure class="media frame"><img src="media/wheel-v3.png" alt="Wheel v3 with Better Structure"><figcaption>Wheel v3 with Better Structure</figcaption></figure>
+    </div>
+
+    <div class="iter">
+      <div>
+        <h3>v4 · Refining Lightweight</h3>
+        <p>V3 worked for structure, but our last goal was to cut 50g of weight off of each wheel. To do this, we cut out large portions of the mount, and changed the swept arc to a chamfer. The weight of the mount itself dropped from 26g to 21g. We also lightweight the wheels. We kept the five spokes but we thinned out parts of the wheel. All of our wheels use an adaptive cubic 5% infill and they weigh 44g each. This is down from 59g for the previous iteration. We also made the Outer diameter of the wheels 7.9in. This was to prevent the gimbal from hitting the ground when our robot is flipping onto the wall.</p>
+      </div>
+      <div class="pics">
+        <figure class="media frame"><img src="media/wheel-v4.png" alt="Final Wheel without Steering"><figcaption>Final Wheel without Steering</figcaption></figure>
+        <figure class="media frame"><img src="media/wheel-back-exploded.png" alt="Back Wheel Exploded"><figcaption>Back Wheel Exploded</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="iter">
+      <div>
+        <p>This shows some of the iteration that happened for the steering along with the wheel mounts themselves. The basic design of the steering stayed the same. It changed for stability reasons along with space allocation.</p>
+      </div>
+      <div class="pics">
+        <figure class="media frame"><img src="media/steering-v1.png" alt="Steering v1"><figcaption>Steering v1</figcaption></figure>
+        <figure class="media frame"><img src="media/steering-final.png" alt="Steering v2"><figcaption>Steering v2</figcaption></figure>
       </div>
     </div>
   </div>
 </section>
 
-<section id="housing">
+<section id="mounts">
   <div class="wrap">
-    <span class="sec-num">05 · Electronics housing</span>
-    <h2>Electronics Housing</h2>
-    <p><span class="todo">battery and IMU mounting brackets, where the protoboard sits</span></p>
+    <h2>Battery and IMU Mount</h2>
+    <p class="prose">We had two brackets on the chassis to secure the IMU and the battery which were both centered on the chassis. The IMU needed to be centered to read accurate data while the battery was centred to balance weight. Both brackets mount together using 4 bolts and the battery is held in with two pieces of velcro.</p>
+    <div class="fig-set">
+      <figure class="media frame"><img src="media/battery-mount.png" alt="Battery Mount"><figcaption>Battery Mount</figcaption></figure>
+      <figure class="media frame"><img src="media/imu-mount.png" alt="IMU Mount"><figcaption>IMU Mount</figcaption></figure>
+    </div>
   </div>
 </section>
 
-<section id="layout" class="tint">
+<section id="analysis" class="tint">
   <div class="wrap">
-    <span class="sec-num">06 · Layout</span>
-    <h2>Electronics layout on the chassis</h2>
-    <figure class="media narrow" data-ph="media/electronics-placement.png: PNG export of our draw.io electronics placement drawing" style="margin-top: 20px;">
-      <img src="media/electronics-placement.png" alt="Top-view draw.io drawing of the electrical components' positions on the chassis" onerror="this.parentElement.classList.add('missing')">
-      <figcaption>Drawing made in draw.io shows the layout and positions of the electrical components on the chassis.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section id="analysis">
-  <div class="wrap">
-    <span class="sec-num">07 · Analysis</span>
     <h2>How much thrust does it take?</h2>
     <p class="lede">The key balance for our robot to be able to drive on the wall is the force balance between the friction from the thrust and the robot’s weight.</p>
-
-    <div class="rw" style="margin-top: 24px; padding: 12px;">
-    <p class="small" style="margin: 0 0 12px;"><b>Everything in this box (text, equations write-up, interactive demo, chart, tables) was drafted by AI and still needs our own words, or should be cut.</b></p>
-    <div class="grid-2" style="margin-top: 20px;">
-      <div>
-        <h3 style="margin-top: 0;">Props pushing straight into the surface</h3>
-        <p>On a surface tilted at angle α, gravity pulls the car down the slope with <i>mg</i> sin α. Friction can resist up to μ times the normal force, and the normal force is the car's weight component plus the thrust <i>T</i>:</p>
-        <span class="eq">μ (mg cos α + T) ≥ mg sin α</span>
-        <span class="eq">T ≥ mg (sin α / μ − cos α)</span>
-        <p>On a vertical wall (α = 90°) that becomes <b>T ≥ mg / μ</b>. Our sizing spreadsheet assumed μ ≈ 0.8, so the props need about <b>1.25 × the car's weight</b> in thrust just to hang there.</p>
-      </div>
-      <div>
-        <h3 style="margin-top: 0;">Why the gimbals help</h3>
-        <p>If the thrust is tilted by angle θ away from the wall's normal, part of it presses the car in and part of it lifts the car directly:</p>
-        <span class="eq">T (μ cos θ + sin θ) ≥ mg</span>
-        <p>The best tilt is tan θ = 1/μ, about 51° for μ = 0.8. At that angle the thrust needed drops to</p>
-        <span class="eq">T<sub>min</sub> = mg / √(1 + μ²) ≈ 0.78 mg</span>
-        <p>That's <b>38% less thrust</b> than pushing straight in, which is the main reason the car has thrust-vectoring gimbals instead of fixed props.</p>
-      </div>
-    </div>
-
-    <!-- Interactive: thrust needed vs. surface angle and duct tilt (js/thrust-demo.js) -->
-    <div class="demo" id="thrust-demo">
-      <div class="demo-head"><h4>Try it: will the car hold on?</h4><span class="pill">Interactive</span></div>
-      <div class="demo-body">
-        <svg viewBox="0 0 500 340" role="img" aria-label="Diagram of the car on a tilted surface with its weight and thrust arrows"></svg>
-        <div>
-          <div class="ctl"><label for="td-alpha">Surface angle α <output data-k="alpha-o"></output></label><input id="td-alpha" data-k="alpha" type="range" min="0" max="90" value="90"></div>
-          <div class="ctl"><label for="td-tilt">Duct tilt θ <output data-k="tilt-o"></output></label><input id="td-tilt" data-k="tilt" type="range" min="0" max="90" value="0"></div>
-          <div class="ctl"><label for="td-mu">Wheel friction μ <output data-k="mu-o"></output></label><input id="td-mu" data-k="mu" type="range" min="0.3" max="1.2" step="0.05" value="0.8"></div>
-          <div class="ctl"><label for="td-mass">Car mass <output data-k="mass-o"></output></label><input id="td-mass" data-k="mass" type="range" min="0.6" max="3" step="0.1" value="1.5"></div>
-          <div class="ctl"><label for="td-cap">Throttle limit</label>
-            <select id="td-cap" data-k="cap" style="width: 100%; font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);">
-              <option value="2.02" selected>40% software cap: 2.0 kg total</option>
-              <option value="3.88">60%: 3.9 kg total</option>
-              <option value="6.99">100%: 7.0 kg total (64 A per motor)</option>
-            </select>
-          </div>
-          <div class="demo-btns" style="margin-bottom: 12px;"><button type="button" class="primary" data-k="optimal">Set the best tilt</button></div>
-          <div class="readout">
-            <div><b data-k="need"></b><span>thrust needed</span></div>
-            <div data-k="margin-box"><b data-k="margin"></b><span>thrust available ÷ needed</span></div>
-            <div><b data-k="best"></b><span>best tilt → thrust needed</span></div>
-            <div data-k="status-box"><b data-k="status"></b><span>at this setting</span></div>
-          </div>
-        </div>
-      </div>
-      <p class="small muted" style="margin: 14px 0 0;">Same simple model as above: it ignores the moment that peels the car off the wall, battery sag and duct/wall effects. Available thrust is from T-Motor's published data. <span class="todo">set the default mass to our measured mass</span></p>
-    </div>
-
-    <div class="table-wrap" style="margin-top: 32px;">
-      <table>
-        <thead><tr><th>Surface angle α</th><th class="num">Thrust needed, T / mg (μ = 0.8)</th><th>Notes</th></tr></thead>
-        <tbody>
-          <tr><td>30°</td><td class="num">0</td><td>Friction alone holds (tan 30° &lt; μ)</td></tr>
-          <tr><td>45°</td><td class="num">0.18</td><td>Our MVP ramp</td></tr>
-          <tr><td>60°</td><td class="num">0.58</td><td></td></tr>
-          <tr><td>75°</td><td class="num">0.95</td><td></td></tr>
-          <tr><td>90°, thrust straight in</td><td class="num">1.25</td><td>Vertical wall</td></tr>
-          <tr><td>90°, thrust tilted 51°</td><td class="num">0.78</td><td>Vertical wall with optimal thrust vectoring</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <h3>What our motors can deliver</h3>
-    <p>T-Motor publishes thrust and current for the V3115 900KV with a 10.5-inch prop on 6S. Hover over the curve to read values. Our laptop app and demo firmware cap throttle at 40%, which gives about 1.0 kg per motor (2.0 kg total) at roughly 7.9 A each.</p>
-    <div class="chart-wrap">
-      <div class="diagram chart">
-        <svg viewBox="0 0 900 350" xmlns="http://www.w3.org/2000/svg" id="thrust-chart" role="img" aria-label="Thrust per motor versus throttle, rising from 0 g at 0% to 3,496 g at 100%; 1,009 g at the 40% software cap.">
-          <line class="c-grid" x1="60" y1="300" x2="860" y2="300"/>
-          <line class="c-grid" x1="60" y1="225.7" x2="860" y2="225.7"/>
-          <line class="c-grid" x1="60" y1="151.4" x2="860" y2="151.4"/>
-          <line class="c-grid" x1="60" y1="77.1" x2="860" y2="77.1"/>
-          <text class="c-axis" x="52" y="304" text-anchor="end">0</text>
-          <text class="c-axis" x="52" y="230" text-anchor="end">1,000 g</text>
-          <text class="c-axis" x="52" y="155" text-anchor="end">2,000 g</text>
-          <text class="c-axis" x="52" y="81" text-anchor="end">3,000 g</text>
-          <text class="c-axis" x="60" y="320" text-anchor="middle">0%</text>
-          <text class="c-axis" x="220" y="320" text-anchor="middle">20%</text>
-          <text class="c-axis" x="380" y="320" text-anchor="middle">40%</text>
-          <text class="c-axis" x="540" y="320" text-anchor="middle">60%</text>
-          <text class="c-axis" x="700" y="320" text-anchor="middle">80%</text>
-          <text class="c-axis" x="860" y="320" text-anchor="middle">100%</text>
-          <text class="c-axis" x="460" y="344" text-anchor="middle">Throttle</text>
-          <line class="c-cap" x1="380" y1="30" x2="380" y2="300"/>
-          <text class="c-note" x="388" y="42">Software cap: 40%</text>
-          <text class="c-note" x="388" y="58">≈1.0 kg, 7.9 A per motor</text>
-          <text class="c-note" x="852" y="30" text-anchor="end">3.5 kg, 64 A at full throttle</text>
-          <polyline class="c-line" points="60,300 140,295.9 220,281.1 300,255.9 380,225 460,190.4 540,155.7 620,119.7 700,88.1 780,61.1 860,40.3"/>
-          <line class="c-hover" id="c-hover" x1="0" y1="30" x2="0" y2="300"/>
-          <circle class="c-dot" cx="380" cy="225" r="5"/>
-          <g id="c-hits"></g>
-        </svg>
-      </div>
-      <div class="tip" id="c-tip"></div>
-    </div>
-    <details>
-      <summary>Data table</summary>
-      <div class="table-wrap" style="margin-top: 10px;">
-        <table>
-          <thead><tr><th class="num">Throttle</th><th class="num">RPM</th><th class="num">Thrust (g)</th><th class="num">Current (A)</th></tr></thead>
-          <tbody id="curve-rows"></tbody>
-        </table>
-      </div>
-      <p class="small muted" style="margin-top: 8px;">One motor, 22.2 V. Source: T-Motor's published test table, as used in <code>rig_control.py</code>.</p>
-    </details>
-
-    <p style="margin-top: 20px;">Putting the two together, with 2.0 kg of thrust at the cap and μ = 0.8:</p>
-    <ul class="clean">
-      <li>Pushing straight into a wall, the car can weigh up to about <b>1.6 kg</b>.</li>
-      <li>With the gimbals at the optimal 51° tilt, up to about <b>2.6 kg</b>.</li>
-      <li>Raising the cap would add more headroom, but at full throttle each motor draws about 64 A, far beyond our 30 A kill switch. The cap protects the electronics as well as the people nearby.</li>
-    </ul>
-    <p><span class="todo">compare against our measured mass: thrust-to-weight at the cap, and whether we had to raise the cap on the wall</span></p>
-    <p class="small muted">This model ignores the moment that tries to peel the car off the wall, battery voltage sag, and how the ducts and the nearby wall change the props' thrust. All of these matter for the floor-to-wall flip, which we're still analyzing.</p>
-
-    <h3>Picking a motor: the sizing table</h3>
-    <p>Before choosing motors, we sized the propulsion for several target masses, keeping at least 1.4× thrust headroom over what the wall needs and checking how much mass that left for everything else.</p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Robot mass</th><th>Motor (×2)</th><th>Prop (×2)</th><th class="num">Wall thrust needed</th><th class="num">Headroom</th><th class="num">Throttle / current</th><th class="num">Propulsion mass</th><th class="num">Left for the rest</th></tr></thead>
-        <tbody>
-          <tr><td>0.8 kg</td><td>MN3110 KV780 (4S)</td><td>10 × 3.3</td><td class="num">989 g</td><td class="num">1.43×</td><td class="num">76% / 7.1 A</td><td class="num">373 g</td><td class="num">427 g</td></tr>
-          <tr><td>1.0 kg</td><td>MN3110 KV780 (4S)</td><td>11 × 3.7</td><td class="num">1,236 g</td><td class="num">1.47×</td><td class="num">74% / 8.9 A</td><td class="num">403 g</td><td class="num">597 g</td></tr>
-          <tr><td>1.3 kg</td><td>U3 KV700 (4S)</td><td>12 × 4</td><td class="num">1,607 g</td><td class="num">1.43×</td><td class="num">76% / 10.5 A</td><td class="num">488 g</td><td class="num">812 g</td></tr>
-          <tr><td>1.5 kg</td><td>U3 KV700 (4S)</td><td>13 × 4.4</td><td class="num">1,854 g</td><td class="num">1.40×</td><td class="num">71% / 11.0 A</td><td class="num">~500 g</td><td class="num">~1,000 g</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p style="margin-top: 14px;">We ended up with the V3115 900KV on 6S instead of these options. It was available, has published test data, and makes much more thrust than the table's 4S motors, which gave us headroom for the heavier electronics and ESCs we ended up with. <span class="todo">confirm the reasoning for the V3115 over the MN3110 / U3</span></p>
-
-    <h3>Thrust testing: what burned and why</h3>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Motor</th><th>Prop</th><th>Supply</th><th class="num">Thrust</th><th>What happened</th><th>What we learned</th></tr></thead>
-        <tbody>
-          <tr><td>Flash Hobby Arthur 1400KV</td><td>~3.75 in, 3-blade</td><td>24 V, 30 A ESC</td><td class="num">~950 g</td><td>Burned the prop hub</td><td>A small prop needs lots of power for lots of thrust, and the motor overheated.</td></tr>
-          <tr><td>Flash Hobby Arthur 1400KV</td><td>~9 in, 2-blade</td><td>24 V, 30 A ESC</td><td class="num">~530 g</td><td>Motor died</td><td>A big prop on a high-KV motor draws too much current (about 14 A at 7,000 rpm). Big props need low-KV motors.</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p style="margin-top: 14px;">After that we changed how we test: pick a motor and prop pair from a manufacturer's thrust table, step the throttle (25, 50, 75%) with cool-down breaks, check motor temperature after each step, and start on a current-limited bench supply so a mismatch trips the supply instead of killing the motor. Our test-rig software logs estimated thrust and current from the published table for every run.</p>
-    </div><!-- /rw -->
+    <p><span class="todo">add the force-balance math in our own words: props pushing straight into the surface, and why the gimbals help</span></p>
   </div>
 </section>
 
@@ -315,44 +202,5 @@
 
 <footer class="site-foot" id="site-foot"></footer>
 <script src="js/nav.js"></script>
-<script src="js/thrust-demo.js"></script>
-<script>
-  // Thrust curve: hover tooltips and the data table, from the same numbers as rig_control.py
-  (function () {
-    var curve = [
-      [0, 0, 0, 0.0], [10, 1715, 55, 0.24], [20, 3428, 254, 1.27], [30, 5048, 593, 3.69],
-      [40, 6509, 1009, 7.91], [50, 7815, 1475, 13.69], [60, 8932, 1942, 21.28], [70, 9957, 2427, 30.46],
-      [80, 10778, 2853, 41.19], [90, 11398, 3216, 52.47], [100, 11873, 3496, 64.37]
-    ];
-    var svg = document.getElementById('thrust-chart');
-    var hits = document.getElementById('c-hits');
-    var hover = document.getElementById('c-hover');
-    var tip = document.getElementById('c-tip');
-    var wrap = svg.closest('.chart-wrap');
-    var rows = document.getElementById('curve-rows');
-    var ns = 'http://www.w3.org/2000/svg';
-    curve.forEach(function (d) {
-      var x = 60 + d[0] * 8, y = 300 - d[2] * (260 / 3500);
-      var r = document.createElementNS(ns, 'rect');
-      r.setAttribute('class', 'c-hit');
-      r.setAttribute('x', x - 40); r.setAttribute('y', 20);
-      r.setAttribute('width', 80); r.setAttribute('height', 290);
-      r.addEventListener('mouseenter', function () {
-        hover.setAttribute('x1', x); hover.setAttribute('x2', x); hover.style.opacity = 1;
-        var pt = svg.createSVGPoint(); pt.x = x; pt.y = y;
-        var p = pt.matrixTransform(svg.getScreenCTM());
-        var w = wrap.getBoundingClientRect();
-        tip.innerHTML = '<b>' + d[0] + '% throttle</b><br>' + d[2].toLocaleString() + ' g · ' + d[3] + ' A · ' + d[1].toLocaleString() + ' rpm';
-        tip.style.left = (p.x - w.left) + 'px'; tip.style.top = (p.y - w.top) + 'px';
-        tip.style.opacity = 1;
-      });
-      r.addEventListener('mouseleave', function () { tip.style.opacity = 0; hover.style.opacity = 0; });
-      hits.appendChild(r);
-      var tr = document.createElement('tr');
-      tr.innerHTML = '<td class="num">' + d[0] + '%</td><td class="num">' + d[1].toLocaleString() + '</td><td class="num">' + d[2].toLocaleString() + '</td><td class="num">' + d[3].toFixed(2) + '</td>';
-      rows.appendChild(tr);
-    });
-  })();
-</script>
 </body>
 </html>

@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wall Street | Budget</title>
-  <meta name="description" content="Wall Street budget and bill of materials.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -27,62 +26,39 @@
 <section id="budget">
   <div class="wrap">
     <h2>Bill of Materials</h2>
-    <p>This is our BOM showing everything we purchased over the course of this project. <a href="#"><span class="todo">paste the share link to "PIE Final Project Tasks" (Google Sheets) into this href, and set the sheet to "anyone with the link can view"</span></a></p>
+    <p>This is our BOM showing everything we purchased over the course of this project. <a href="https://docs.google.com/spreadsheets/d/1KrBAuwl_uyAmWfbMDaXKpW_c1i6SZv5Mvcmzt1sQifA/edit?gid=702319482#gid=702319482">PIE Final Project Tasks (Google Sheets)</a></p>
     <div class="stats">
-      <div class="stat"><b>$310.15</b><span>Spent From the Course Budget</span></div>
+      <div class="stat"><b>$329.15</b><span>Spent From the Course Budget</span></div>
       <div class="stat"><b>$390.78</b><span>Estimated Value of Free/Stock Parts</span></div>
       <div class="stat"><b>$700.93</b><span>Estimated Total Cost to Rebuild Final Model From Scratch</span></div>
     </div>
 
-    <div class="rw" style="margin-top: 28px; padding: 12px;">
-    <p class="small" style="margin: 0 0 12px;"><b>AI-made table copied from our tracking sheet in November. Check each row against the sheet, remove parts that aren't on the final car (second-axis servos, time-of-flight sensors, XT90 splitter, carbon fiber tube?), add bearings and aluminum extrusion, and make the totals match the numbers above. The † footnote also needs our words.</b></p>
     <div class="table-wrap" style="margin-top: 28px;">
       <table>
         <thead>
-          <tr><th>Part</th><th>Used for</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th><th>Source</th><th>Paid</th></tr>
+          <tr><th>Part</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Import duties</th><th class="num">Total price</th><th>Obtained From</th><th>Link</th></tr>
         </thead>
         <tbody>
-          <tr class="group"><td colspan="7">Propulsion</td></tr>
-          <tr><td>T-Motor V3115 900KV brushless motor</td><td>Prop motors</td><td class="num">2</td><td class="num">$40.00</td><td class="num">$159.55</td><td>Alibaba (T-Motor), incl. $79.55 shipping/fees</td><td><span class="tag bought">Budget</span></td></tr>
-          <tr><td>T-Motor 10.5 × 5 in propeller, CW + CCW</td><td>Thrust</td><td class="num">2</td><td class="num">$10.50</td><td class="num">$21.00</td><td>Alibaba (T-Motor)</td><td><span class="tag bought">Budget</span></td></tr>
-          <tr><td>DYS 80A 2–6S brushless ESC</td><td>Motor drivers</td><td class="num">2</td><td class="num">$38.80</td><td class="num">$77.60</td><td><a href="https://www.amazon.com/s?k=DYS+80A+2-6S+Brushless+ESC">Amazon</a></td><td><span class="tag bought">Budget</span></td></tr>
-
-          <tr class="group"><td colspan="7">Power</td></tr>
-          <tr><td>OVONIC 6S 4500 mAh LiPo</td><td>Main battery</td><td class="num">1</td><td class="num">$52.00</td><td class="num">$52.00</td><td>Amazon</td><td><span class="tag bought">Budget</span></td></tr>
-          <tr><td>LM2596 adjustable buck module</td><td>5.1 V for logic and servos</td><td class="num">1</td><td class="num">$8.00</td><td class="num">$8.00</td><td>Amazon</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>Kill switch, 48 V DC / 30 A+ rated</td><td>Main power cut-off</td><td class="num">1</td><td class="num">$12.00†</td><td class="num">$12.00</td><td><a href="https://www.amazon.com/dp/B09XKBRL3V">Amazon</a></td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>XT90 3-way parallel splitter, 10–12 AWG</td><td>Battery to 2 ESCs + buck</td><td class="num">1</td><td class="num">$22.00</td><td class="num">$22.00</td><td>Amazon</td><td><span class="tag stock">Free</span> <span class="todo">bought?</span></td></tr>
-
-          <tr class="group"><td colspan="7">Control and sensing</td></tr>
-          <tr><td>Teensy 4.0</td><td>Real-time controller</td><td class="num">1</td><td class="num">$23.80</td><td class="num">$23.80</td><td>eBay (maker: PJRC)</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>Raspberry Pi Zero 2 W</td><td>Wi-Fi bridge</td><td class="num">1</td><td class="num">$15.00</td><td class="num">$15.00</td><td>—</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>ICM-45686 IMU module</td><td>Orientation (wired, not yet used)</td><td class="num">1</td><td class="num">$15.00†</td><td class="num">$15.00</td><td>eBay</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>Pololu VL53L1X time-of-flight sensor</td><td>Wall distance (wired, not yet used)</td><td class="num">2</td><td class="num">$12.00†</td><td class="num">$24.00</td><td><a href="https://www.pololu.com/product/3415">Pololu #3415</a></td><td><span class="tag stock">Free</span></td></tr>
-
-          <tr class="group"><td colspan="7">Actuators</td></tr>
-          <tr><td>goBILDA 25-2 Torque servo (2000-0025-0002)</td><td>Gimbal main axis</td><td class="num">2</td><td class="num">$35.00†</td><td class="num">$70.00</td><td>goBILDA</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>Gimbal second-axis servo <span class="todo">no longer in the final car (gimbals are single-axis): remove this row and update the totals, or note it was used in testing</span></td><td>Gimbal second axis (removed)</td><td class="num">2</td><td class="num">$35.00†</td><td class="num">$70.00</td><td>—</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>Steering servo <span class="todo">model</span></td><td>Front-wheel steering</td><td class="num">2</td><td class="num">$15.00†</td><td class="num">$30.00</td><td>—</td><td><span class="tag stock">Free</span></td></tr>
-
-          <tr class="group"><td colspan="7">Wiring and hardware</td></tr>
-          <tr><td>Servo power board, perfboard, capacitors (100 µF 50 V, 220 µF, 1000 µF, 3 × 100 nF)</td><td>Power distribution, filtering</td><td class="num">1 set</td><td class="num">$8.00†</td><td class="num">$8.00</td><td>Lab stock</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>Wire (10–26 AWG), XT90 and bullet connectors, heat shrink</td><td>Harness</td><td class="num">1 set</td><td class="num">$20.00†</td><td class="num">$20.00</td><td>Lab stock</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>M3 socket head screw assortment</td><td>Fasteners</td><td class="num">1</td><td class="num">$9.99</td><td class="num">$9.99</td><td><a href="https://www.amazon.com/dp/B0FGV5FCBN">Amazon</a></td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>M3 × 4 × 5 mm brass heat-set inserts</td><td>Threads in printed parts</td><td class="num">1</td><td class="num">$8.99</td><td class="num">$8.99</td><td><a href="https://www.amazon.com/dp/B0CLKCQ2SH">Amazon</a></td><td><span class="tag stock">Free</span></td></tr>
-
-          <tr class="group"><td colspan="7">Structure and test fixtures</td></tr>
-          <tr><td>3D printer filament, about 0.75 kg <span class="todo">material</span></td><td>Chassis, gimbals, ducts, wheels</td><td class="num">1</td><td class="num">$18.00†</td><td class="num">$18.00</td><td>Lab stock</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>Carbon fiber tube, 12 mm OD × 1 m <span class="todo">used in final?</span></td><td>Frame members</td><td class="num">1</td><td class="num">$16.00†</td><td class="num">$16.00</td><td>Amazon</td><td><span class="tag stock">Free</span></td></tr>
-          <tr><td>Plywood test ramp</td><td>Incline testing</td><td class="num">1</td><td class="num">$20.00†</td><td class="num">$20.00</td><td>Shop scrap</td><td><span class="tag stock">Free</span></td></tr>
+          <tr><td>T Motor V3115 KV900</td><td class="num">4</td><td class="num">$40.00</td><td class="num">$79.55</td><td class="num">$159.55</td><td>2 from Team Budget, 2 from Purchased from Personal Money</td><td>Alibaba</td></tr>
+          <tr><td>T Motor Propellers 10.5*5</td><td class="num">4</td><td class="num">$10.50</td><td class="num"></td><td class="num">$21.00</td><td>2 from Team Budget, 2 from Purchased from Personal Money</td><td>Alibaba</td></tr>
+          <tr><td>DYS 80A 2-6S Brushless ESC</td><td class="num">2</td><td class="num">$38.80</td><td class="num"></td><td class="num">$77.60</td><td>Team Budget</td><td>Amazon</td></tr>
+          <tr><td>DYS 60A 2-6S Brushless ESC</td><td class="num">2</td><td class="num">$28.40</td><td class="num"></td><td class="num">—</td><td>Personal Money</td><td>Amazon</td></tr>
+          <tr><td>Teensy 4.0</td><td class="num">1</td><td class="num">$23.80</td><td class="num"></td><td class="num">—</td><td>Previously Purchased for Personal Project</td><td>eBay (PJRC is the maker)</td></tr>
+          <tr><td>Raspberry Pi zero 2 W</td><td class="num">1</td><td class="num">$15.00</td><td class="num"></td><td class="num">—</td><td>Previously Purchased for Personal Project</td><td></td></tr>
+          <tr><td>OVONIC 6S 4500 mAh LiPo</td><td class="num">1</td><td class="num">$52.00</td><td class="num"></td><td class="num">$52.00</td><td>Team Budget</td><td>Amazon</td></tr>
+          <tr><td>Buck converter</td><td class="num">1</td><td class="num">$19.00</td><td class="num"></td><td class="num">$19.00</td><td>Team Budget</td><td><a href="https://www.amazon.com/dp/B099S2VQ2Q">Amazon</a></td></tr>
+          <tr><td>Buck Converter</td><td class="num">1</td><td class="num">$8.00</td><td class="num"></td><td class="num">—</td><td>Previously Purchased for Personal Project</td><td><a href="https://www.amazon.com/dp/B0F1M2SR31">Amazon</a></td></tr>
+          <tr><td>IMU</td><td class="num">1</td><td class="num">$16.50</td><td class="num"></td><td class="num">—</td><td>Previously Purchased for Personal Project</td><td><a href="https://www.ebay.com/itm/227180134829">eBay</a></td></tr>
+          <tr><td>GoBilda 2000 Series Dual Mode Servo</td><td class="num">2</td><td class="num">$36.99</td><td class="num"></td><td class="num">—</td><td>Previously Purchased for Personal Project</td><td><a href="https://www.gobilda.com/2000-series-dual-mode-servo-25-2-torque/">goBILDA</a></td></tr>
+          <tr><td>MEUS Racing V2 8.5KG/12.5kg Brushless High Torque Micro Shifting Servo</td><td class="num">2</td><td class="num">$35.99</td><td class="num"></td><td class="num">—</td><td>Previously Purchased for Personal Project</td><td></td></tr>
+          <tr><td>PLA</td><td class="num">3</td><td class="num">$12.99</td><td class="num"></td><td class="num"></td><td>Provided by PIE</td><td></td></tr>
         </tbody>
         <tfoot>
-          <tr><td colspan="4">Spent from course budget</td><td class="num">$310.15</td><td colspan="2"></td></tr>
-          <tr><td colspan="4">Estimated full cost to rebuild</td><td class="num">$700.93</td><td colspan="2"></td></tr>
+          <tr><td colspan="4">TOTAL</td><td class="num">$329.15</td><td colspan="2"></td></tr>
         </tfoot>
       </table>
     </div>
-    <p class="small muted" style="margin-top: 10px;">† Estimated price; we got this part for free, so the price is our best guess at what it would cost to buy. Not included: a LiPo balance charger, soldering tools, a 3D printer and a laptop, which we assumed any makerspace has. Our tracking sheet also lists a second $19 buck converter that was planned but isn't in the final car.</p>
-    </div><!-- /rw -->
+    <p style="margin-top: 12px;"><span class="todo">check the free/stock parts value ($390.78) and rebuild total ($700.93) against the sheet now that the steering servos changed</span></p>
   </div>
 </section>
 
