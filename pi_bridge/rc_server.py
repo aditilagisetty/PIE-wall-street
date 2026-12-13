@@ -12,12 +12,22 @@ Python standard library only (no pip installs on the Pi).
 
 Driving (floor only):
     - Both gimbals hold their saved drive poses; the props face opposite ways.
-    - Left stick up = forward: the forward motor gets throttle, the other 0.
-      Stick down = backward: the other motor gets throttle.
-    - Speed mode (the phone's default): the stick asks for a speed. The Teensy
-      estimates forward speed from its IMU ("e 1" -> E lines); a PI loop here
-      sets the thrust. Letting go brakes with the other prop until the estimate
-      reaches 0, then cuts the props. Thrust mode: the stick sets thrust directly.
+      The phone can tilt each gimbal up to gimbal_adjust_max_deg away from its
+      pose (armed or not) and save the result as the new drive pose.
+    - Once armed, both props spin at the idle throttle (the phone's "Idle"
+      slider), so their pushes cancel and neither prop starts and stops while
+      driving. Left stick up = forward: the forward motor spins faster than idle,
+      up to "Max throttle". Stick down = backward: the other motor spins faster.
+    - Everything is worked out in newtons of thrust per prop and turned into
+      throttle % through the bench thrust curve (thrust_curve.csv).
+    - Speed mode: the stick asks for a speed. The Teensy estimates forward speed
+      from its IMU ("e 1" -> E lines). The prop pushing toward the target speed
+      gets the P term (plus feedforward and I); the other prop gets the D term,
+      pushing back against the car's acceleration. Letting go brakes: the other
+      prop pushes against the motion (P on speed) while the pushing prop damps
+      the deceleration (D), until the speed predicted brake_predict_s ahead
+      reaches 0; then both props go back to idle. Thrust mode: the stick sets
+      the thrust directly.
     - Right stick = steering (front-wheel servos, Ackermann done on the Teensy).
 
 Safety:
@@ -36,6 +46,7 @@ Run:  python3 rc_server.py      (or the rc_server.service systemd unit)
 
 import asyncio
 import base64
+import csv
 import hashlib
 import json
 import math
@@ -49,6 +60,7 @@ from urllib.parse import parse_qs, urlsplit
 HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "rc_web"
 CONFIG_PATH = HERE / "rc_config.json"
+LOG_DIR = HERE / "drive_logs"
 
 DEFAULT_CONFIG = {
     "http_port": 8080,
@@ -60,15 +72,24 @@ DEFAULT_CONFIG = {
     "drive_pose_front_us": 2427.374,
     "forward_motor": "rear",         # which prop pushes the car forward: "rear" or "front"
     "max_throttle_pct": 40.0,        # hard cap; the phone's slider cannot go above it
+    "idle_pct": 10.0,                # both props spin at this while armed (phone's starting value)
     "phone_timeout_s": 0.4,
     # Speed mode: the throttle stick asks for a speed, the Pi sets the thrust from
     # the Teensy's IMU speed estimate, and letting go brakes with the other prop.
+    "gimbal_adjust_max_deg": 30.0,   # the phone can tilt each gimbal this far from its drive pose
     "speed_max_mps": 1.0,            # hard cap for the phone's max-speed slider
-    "speed_kff_pct": 15.0,           # throttle % per m/s asked for (pushes against drag)
-    "speed_kp_pct": 25.0,            # throttle % per m/s of speed error
-    "speed_ki_pct": 10.0,            # throttle % per (m/s x s) of speed error
-    "brake_kp_pct": 40.0,            # reverse throttle % per m/s while stopping
-    "brake_min_pct": 8.0,            # least reverse throttle while stopping
+    # Thrust per prop is in newtons, turned into throttle % through thrust_curve.csv
+    # (bench data, make_thrust_curve.py). Gains from the 2026-12-13 drive logs: the
+    # car reacts ~0.5 s after a throttle change, 1 N of net thrust = ~0.16 m/s^2,
+    # and holding 0.3-0.6 m/s takes only ~0.5 N.
+    "thrust_curve": "thrust_curve.csv",
+    "speed_kff_n": 0.75,             # pushing prop: N per m/s asked for (pushes against drag)
+    "speed_kp_n": 6.5,               # pushing prop: N per m/s of speed error
+    "speed_ki_n": 0.75,              # pushing prop: N per (m/s x s) of speed error
+    "speed_kd_n": 1.5,               # other prop: N per m/s^2 of acceleration (driving and braking)
+    "brake_kp_n": 7.5,               # brake prop: N per m/s while stopping
+    "brake_min_n": 1.0,              # least brake thrust while stopping
+    "brake_predict_s": 0.4,          # stop braking when the speed this far ahead (speed + accel x this) is 0
     "brake_max_s": 3.0,              # stop braking after this long, whatever the estimate says
     "stop_speed_mps": 0.08,          # slower than this counts as stopped
 }
@@ -85,13 +106,27 @@ TELEMETRY_STALE_S = 0.5
 PHONE_DROP_S = 5.0                   # close a silent phone socket so a new phone can connect
 DEFAULT_STEER_LIMIT_DEG = 25.0       # until the Teensy reports its own limit
 TRIM_STEP_LIMIT_DEG = 2.0
+GIMBAL_STEP_LIMIT_DEG = 5.0          # biggest single gimbal nudge from the phone
 SPEED_STALE_S = 0.3                  # speed mode stops if the estimate is older than this
 SPEED_REQUEST_S = 1.0                # ask the Teensy for speed reports this often until they come
 SPEED_REQUEST_TRIES = 3              # then give up (old firmware)
-SIGN_CHECK_PCT = 15.0                # pushing this hard ...
+SIGN_CHECK_N = 3.0                   # pushing this much harder than the other prop (N) ...
 SIGN_CHECK_ACCEL = 0.5               # ... while the IMU says we speed up the other way (m/s^2) ...
 SIGN_CHECK_S = 0.5                   # ... for this long = the speed sign is backwards -> STOP
+ACCEL_FILTER_S = 0.15                # smoothing of the IMU acceleration for the D term
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+LOG_TAIL_S = 2.0                     # keep recording this long after a STOP (coasting)
+LOG_FLUSH_S = 1.0
+LOG_KEEP = 100                       # newest drive logs kept on the Pi
+LOG_FIELDS = ("t", "state", "mode", "thr", "vmax", "vdes", "speed", "accel", "accel_f", "still", "acc_dev", "gyro_dev",
+              "prop_idle", "net_n", "i_term",
+              "braking", "idle", "max", "rear_n", "front_n", "rear_cmd", "front_cmd", "rear_esc", "front_esc",
+              "gimbal_rear", "gimbal_front", "steer_cmd", "pitch", "roll", "yaw", "ax", "ay", "az",
+              "stop_reason")
+LOG_CONFIG_KEYS = ("forward_motor", "max_throttle_pct", "thrust_curve", "speed_max_mps", "speed_kff_n",
+                   "speed_kp_n", "speed_ki_n", "speed_kd_n", "brake_kp_n", "brake_min_n", "brake_predict_s",
+                   "brake_max_s", "stop_speed_mps",
+                   "drive_pose_rear_us", "drive_pose_front_us")
 
 
 def load_config(path=CONFIG_PATH):
@@ -103,16 +138,73 @@ def load_config(path=CONFIG_PATH):
         config["access_code"] = f"{secrets.randbelow(1_000_000):06d}"
         changed = True
     if changed:
-        temp = path.with_suffix(".json.tmp")
-        temp.write_text(json.dumps(config, indent=2) + "\n")
-        temp.replace(path)
+        write_json(path, config)
     if config["forward_motor"] not in ("rear", "front"):
         raise ValueError('forward_motor must be "rear" or "front"')
     if not 0 < float(config["max_throttle_pct"]) <= 100:
         raise ValueError("max_throttle_pct must be in (0, 100]")
+    if not 0 <= float(config["idle_pct"]) <= float(config["max_throttle_pct"]):
+        raise ValueError("idle_pct must be in [0, max_throttle_pct]")
     if not 0 < float(config["speed_max_mps"]) <= 5:
         raise ValueError("speed_max_mps must be in (0, 5]")
+    if not 0 <= float(config["gimbal_adjust_max_deg"]) <= 90:
+        raise ValueError("gimbal_adjust_max_deg must be in [0, 90]")
     return config
+
+
+def write_json(path, data):
+    temp = path.with_suffix(".json.tmp")
+    temp.write_text(json.dumps(data, indent=2) + "\n")
+    temp.replace(path)
+
+
+def save_drive_poses(rear_us, front_us, path=CONFIG_PATH):
+    """Write new drive poses into rc_config.json, keeping everything else in the file as it is."""
+    data = json.loads(path.read_text()) if path.exists() else {}
+    data["drive_pose_rear_us"] = rear_us
+    data["drive_pose_front_us"] = front_us
+    write_json(path, data)
+
+
+class ThrustCurve:
+    """Static thrust of one prop vs throttle %, from thrust_curve.csv (linear between points)."""
+
+    def __init__(self, points):
+        points = [(float(p), float(n)) for p, n in points]
+        if len(points) < 2 or points[0] != (0.0, 0.0):
+            raise ValueError("thrust curve must start at 0 %, 0 N and have at least two points")
+        for (p0, n0), (p1, n1) in zip(points, points[1:]):
+            if not (math.isfinite(p1) and math.isfinite(n1) and p1 > p0 and n1 > n0):
+                raise ValueError("thrust curve must rise in both throttle and thrust")
+        self.pct, self.n = zip(*points)
+
+    @classmethod
+    def from_csv(cls, path):
+        with open(path, newline="") as f:
+            rows = csv.DictReader(line for line in f if not line.startswith("#"))
+            return cls((row["throttle_pct"], row["thrust_n"]) for row in rows)
+
+    @property
+    def max_pct(self):
+        return self.pct[-1]
+
+    @staticmethod
+    def _interp(x, xs, ys):
+        if x <= xs[0]:
+            return ys[0]
+        if x >= xs[-1]:
+            return ys[-1]
+        hi = next(i for i, v in enumerate(xs) if v >= x)
+        x0, x1, y0, y1 = xs[hi - 1], xs[hi], ys[hi - 1], ys[hi]
+        return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+
+    def thrust(self, pct):
+        """Throttle % -> N (held at the ends of the curve)."""
+        return self._interp(pct, self.pct, self.n)
+
+    def throttle(self, newtons):
+        """N -> throttle % (held at the ends of the curve)."""
+        return self._interp(newtons, self.n, self.pct)
 
 
 def firmware_deg_for_pulse(pulse_us, firmware_zero_deg, direction):
@@ -139,14 +231,23 @@ def parse_telemetry(line):
 
 
 def parse_speed(line):
-    """E,speed m/s,accel m/s^2,still (sent by the Teensy after "e 1")"""
+    """E,speed m/s,accel m/s^2,still[,acc_dev g,gyro_dev deg/s,idle] (sent by the Teensy after "e 1").
+
+    Newer firmware adds the stillness measures it uses (vibration filtered when
+    the props idle) and whether it counts the props as idling; older firmware
+    sends only the first four fields, and those three are then None."""
     parts = line.strip().split(",")
-    if len(parts) != 4 or parts[0] != "E":
+    if len(parts) not in (4, 7) or parts[0] != "E":
         raise ValueError("not a speed line")
     speed, accel = float(parts[1]), float(parts[2])
     if not (math.isfinite(speed) and math.isfinite(accel)):
         raise ValueError("no speed estimate")
-    return {"speed": speed, "accel": accel, "still": parts[3].strip() == "1"}
+    est = {"speed": speed, "accel": accel, "still": parts[3].strip() == "1",
+           "acc_dev": None, "gyro_dev": None, "prop_idle": None}
+    if len(parts) == 7:
+        est["acc_dev"], est["gyro_dev"] = finite(parts[4], None), finite(parts[5], None)
+        est["prop_idle"] = parts[6].strip() == "1"
+    return est
 
 
 def finite(value, default=0.0):
@@ -160,10 +261,18 @@ def finite(value, default=0.0):
 class Controller:
     """All driving and safety decisions; no sockets, so it can be tested."""
 
-    def __init__(self, config):
+    def __init__(self, config, curve=None):
         self.config = config
+        self.curve = curve or ThrustCurve.from_csv(HERE / config["thrust_curve"])
         self.cap_pct = float(config["max_throttle_pct"])
+        if self.cap_pct > self.curve.max_pct:
+            raise ValueError(f"max_throttle_pct {self.cap_pct:g} is past the end of the thrust curve "
+                             f"({self.curve.max_pct:g} %)")
         self.timeout_s = float(config["phone_timeout_s"])
+        # The phone's gimbal adjustments, firmware degrees on top of the drive poses.
+        # Kept when the phone reconnects (it disconnects whenever the screen locks).
+        self.gimbal_offset = [0.0, 0.0]
+        self.poses_to_save = None            # (rear us, front us) for the server to write to rc_config.json
         self.reset()
 
     def reset(self):
@@ -174,12 +283,16 @@ class Controller:
         self.telemetry = None
         self.telemetry_at = None
         self.gimbal_cmd = None               # what we keep sending for the gimbals
+        self.posed = False                   # gimbal_cmd follows the drive poses (after ARM or a gimbal adjust)
         self.last_phone = None
         self.thr = 0.0                       # -1..1, + = forward
         self.steer = 0.0                     # -1..1, + = right
         self.max_pct = min(15.0, self.cap_pct)
+        self.base_pct = min(float(self.config["idle_pct"]), self.cap_pct)   # both props, while armed
         self.swap = False
-        self.cmd_pct = [0.0, 0.0]
+        self.cmd_pct = [0.0, 0.0]            # rear, front throttle % sent
+        self.cmd_n = [0.0, 0.0]              # rear, front thrust asked for (N)
+        self.cmd_net_n = 0.0                 # forward prop minus back prop, N above idle (for the drive log)
         self.cmd_steer_deg = 0.0
         self.last_stop_reason = ""
         # speed mode
@@ -202,6 +315,8 @@ class Controller:
         self.braking = False
         self.sign_bad_since = None
         self.last_speed_tick = None
+        self.accel_f = 0.0                   # smoothed IMU acceleration (driver frame) for the D term
+        self.drive_dir = 0                   # +1 / -1 while the stick asks for a speed
 
     # ----- inputs -----
     def on_line(self, line, now):
@@ -248,6 +363,7 @@ class Controller:
             self.thr = max(-1.0, min(1.0, finite(msg.get("thr"))))
             self.steer = max(-1.0, min(1.0, finite(msg.get("steer"))))
             self.max_pct = max(0.0, min(self.cap_pct, finite(msg.get("max"), self.max_pct)))
+            self.base_pct = max(0.0, min(self.cap_pct, finite(msg.get("base"), self.base_pct)))
             self.vmax = max(0.0, min(self.speed_cap, finite(msg.get("vmax"), self.vmax)))
             if self.state == "idle":         # never change how the stick works mid-drive
                 self.swap = bool(msg.get("swap"))
@@ -260,6 +376,8 @@ class Controller:
             return self.arm(now)
         if kind == "trim":
             return self.trim(msg)
+        if kind == "gimbal":
+            return self.gimbal(msg)
         return [], None
 
     # ----- actions -----
@@ -287,11 +405,10 @@ class Controller:
                             "leave the car still for a second and try again")
         self.reset_speed_loop()
         try:
-            poses = (self.config["drive_pose_rear_us"], self.config["drive_pose_front_us"])
-            self.gimbal_cmd = [firmware_deg_for_pulse(float(p), z, d)
-                               for p, z, d in zip(poses, self.zeros[:2], GIMBAL_DIR)]
+            self.gimbal_cmd = self.pose_cmd()
         except (TypeError, ValueError) as error:
             return [], f"drive pose: {error}"
+        self.posed = True
         self.state, self.state_since = "posing", now
         self.last_stop_reason = ""
         return [], None
@@ -308,6 +425,61 @@ class Controller:
         new = self.zeros[2 + wheel] + delta
         return [f"z {3 + wheel} {new:.1f}"], None
 
+    def pose_pulses(self, offset=None):
+        """Servo pulses (rear, front) for the drive poses plus the gimbal adjustments."""
+        offset = self.gimbal_offset if offset is None else offset
+        poses = (self.config["drive_pose_rear_us"], self.config["drive_pose_front_us"])
+        pulses = [float(p) + o * d / GIMBAL_DEG_PER_US for p, o, d in zip(poses, offset, GIMBAL_DIR)]
+        if not all(math.isfinite(p) and 500 <= p <= 2500 for p in pulses):
+            raise ValueError("drive pose pulse outside 500-2500 us")
+        return pulses
+
+    def pose_cmd(self, offset=None):
+        """Gimbal angles for an "s" command: the drive poses plus the gimbal adjustments."""
+        return [firmware_deg_for_pulse(p, z, d)
+                for p, z, d in zip(self.pose_pulses(offset), self.zeros[:2], GIMBAL_DIR)]
+
+    def gimbal(self, msg):
+        """Phone gimbal adjust: nudge one gimbal, go back to the saved poses, or save.
+
+        Works armed or disarmed; the gimbals move to the drive poses (plus the
+        adjustments) right away.
+        """
+        if self.zeros is None:
+            return [], "waiting for the Teensy's saved zeros"
+        action = msg.get("action")
+        offset = list(self.gimbal_offset)
+        if action == "nudge":
+            which = msg.get("which")
+            delta = finite(msg.get("delta"))
+            if which not in (0, 1) or not 0 < abs(delta) <= GIMBAL_STEP_LIMIT_DEG:
+                return [], "bad gimbal request"
+            limit = float(self.config["gimbal_adjust_max_deg"])
+            offset[which] = round(offset[which] + delta, 2)
+            if abs(offset[which]) > limit + 1e-6:
+                return [], f"gimbal adjust stops at {limit:g} deg from the saved drive pose"
+        elif action == "reset":
+            offset = [0.0, 0.0]
+        elif action == "save":
+            pass
+        else:
+            return [], "bad gimbal request"
+        try:
+            cmd = self.pose_cmd(offset)
+            pulses = self.pose_pulses(offset)
+        except (TypeError, ValueError) as error:
+            return [], f"drive pose: {error}"
+        if action == "save":
+            pulses = [round(p, 3) for p in pulses]
+            self.config["drive_pose_rear_us"], self.config["drive_pose_front_us"] = pulses
+            self.poses_to_save = tuple(pulses)
+            offset = [0.0, 0.0]
+            cmd = self.pose_cmd(offset)
+        self.gimbal_offset = offset
+        self.gimbal_cmd = cmd
+        self.posed = True
+        return [], None
+
     def not_ready(self, now):
         if self.telemetry is None or now - self.telemetry_at > TELEMETRY_STALE_S:
             return "no telemetry from the Teensy"
@@ -322,72 +494,101 @@ class Controller:
         if self.speed is None or now - self.speed_at > SPEED_STALE_S:
             return None
         sign = (-1 if self.swap else 1) * (-1 if self.speed_flip else 1)
-        return {"speed": sign * self.speed["speed"], "accel": sign * self.speed["accel"],
-                "still": self.speed["still"]}
+        return {**self.speed, "speed": sign * self.speed["speed"], "accel": sign * self.speed["accel"]}
 
-    def speed_pct(self, now):
-        """Speed mode: the stick asks for a speed. Returns (signed throttle %, stop reason)."""
+    def push_range(self):
+        """How much thrust (N) the pushing prop may add above idle: up to the phone's Max throttle."""
+        return max(0.0, self.curve.thrust(self.max_pct) - self.curve.thrust(self.base_pct))
+
+    def speed_thrusts(self, now):
+        """Speed mode: the stick asks for a speed.
+
+        Returns (forward prop N, back prop N, stop reason), both N above idle.
+        Driving toward a target: the prop pushing that way gets the P term (plus
+        feedforward and I); the other prop gets the D term, pushing back in
+        proportion to the acceleration toward the target. Braking: the prop
+        against the motion gets P on the speed; the other prop gets D, easing
+        off the deceleration so the car does not roll back.
+        """
         c = self.config
         dt = SEND_PERIOD_S if self.last_speed_tick is None else min(0.2, max(0.0, now - self.last_speed_tick))
         self.last_speed_tick = now
         est = self.speed_now(now)
         if est is None:
-            return 0.0, "speed estimate lost"
-        v = est["speed"]
+            return 0.0, 0.0, "speed estimate lost"
+        v, a = est["speed"], est["accel"]
         if abs(v) > 1.5 * self.speed_cap + 0.5:
-            return 0.0, f"speed estimate out of range ({v:+.1f} m/s)"
-        cap = self.max_pct
+            return 0.0, 0.0, f"speed estimate out of range ({v:+.1f} m/s)"
+        self.accel_f += (a - self.accel_f) * min(1.0, dt / ACCEL_FILTER_S)
+        af = self.accel_f
+        cap = self.push_range()
+        kd = float(c["speed_kd_n"])
         stop_v = float(c["stop_speed_mps"])
         self.vdes = self.thr * self.vmax
 
         if abs(self.vdes) < 0.01:
-            # Stick released: push with the other prop until the estimate says stopped,
-            # then cut the props. Braking ends after brake_max_s whatever the estimate says.
-            self.i_term = 0.0
+            # Stick released: brake until the speed predicted brake_predict_s ahead
+            # (the props react ~0.5 s late) says stopped, then both props idle.
+            # Braking ends after brake_max_s whatever the estimate says.
+            self.i_term, self.drive_dir = 0.0, 0
             if self.brake_done:
                 self.braking = False
-                return 0.0, None
+                return 0.0, 0.0, None
             if self.brake_start is None:
                 self.brake_start = now
                 self.brake_dir = 1 if v > stop_v else -1 if v < -stop_v else 0
-            if (self.brake_dir == 0 or v * self.brake_dir <= stop_v
-                    or now - self.brake_start > float(c["brake_max_s"])):
+            m = self.brake_dir
+            ahead = v + af * float(c["brake_predict_s"])
+            if m == 0 or ahead * m <= stop_v or now - self.brake_start > float(c["brake_max_s"]):
                 self.brake_done, self.brake_start, self.braking = True, None, False
-                return 0.0, None
+                return 0.0, 0.0, None
             self.braking = True
-            mag = min(cap, max(float(c["brake_min_pct"]), float(c["brake_kp_pct"]) * abs(v)))
-            pct = -self.brake_dir * mag
+            against = min(cap, max(float(c["brake_min_n"]), float(c["brake_kp_n"]) * abs(v)))
+            along = min(cap, kd * max(0.0, -m * af))           # D: ease off a hard deceleration
+            fwd, back = (along, against) if m > 0 else (against, along)
         else:
             self.brake_done, self.brake_start, self.braking = False, None, False
-            err = self.vdes - v
-            p = float(c["speed_kff_pct"]) * self.vdes + float(c["speed_kp_pct"]) * err
+            s = 1 if self.vdes > 0 else -1                     # drive direction
+            if s != self.drive_dir:
+                self.i_term, self.drive_dir = 0.0, s
+            err = s * (self.vdes - v)                          # + = too slow, in the drive direction
+            p = float(c["speed_kff_n"]) * abs(self.vdes) + float(c["speed_kp_n"]) * err
             unsat = p + self.i_term
             if abs(unsat) < cap or (unsat > 0) != (err > 0):     # no wind-up while saturated
-                self.i_term = max(-cap, min(cap, self.i_term + float(c["speed_ki_pct"]) * err * dt))
-            pct = max(-cap, min(cap, p + self.i_term))
+                self.i_term = max(-cap, min(cap, self.i_term + float(c["speed_ki_n"]) * err * dt))
+            push = max(-cap, min(cap, p + self.i_term))
+            along = max(0.0, push)                             # P (+ FF + I) on the pushing prop
+            # D on the other prop, plus any push the P side wants reversed (too fast)
+            against = min(cap, max(0.0, -push) + kd * max(0.0, s * af))
+            fwd, back = (along, against) if s > 0 else (against, along)
 
         # Pushing one way while the IMU says we speed up the other way = sign backwards.
-        a = est["accel"]
-        if (pct > SIGN_CHECK_PCT and a < -SIGN_CHECK_ACCEL) or (pct < -SIGN_CHECK_PCT and a > SIGN_CHECK_ACCEL):
+        net = fwd - back
+        if (net > SIGN_CHECK_N and a < -SIGN_CHECK_ACCEL) or (net < -SIGN_CHECK_N and a > SIGN_CHECK_ACCEL):
             if self.sign_bad_since is None:
                 self.sign_bad_since = now
             elif now - self.sign_bad_since > SIGN_CHECK_S:
-                return 0.0, "speed reads backwards: flip Speed sensor direction in Settings"
+                return 0.0, 0.0, "speed reads backwards: flip Speed sensor direction in Settings"
         else:
             self.sign_bad_since = None
-        return pct, None
+        return fwd, back, None
 
-    def throttle_split(self, pct):
-        """Signed throttle % (+ = forward) -> (rear %, front %). Only one motor runs at a time."""
+    def throttle_split(self, fwd, back, base_pct=0.0):
+        """N above idle for the forward and back props -> ([rear %, front %], [rear N, front N]).
+
+        Both props spin at the idle throttle `base_pct`; each adds its own thrust
+        on top, and the thrust curve turns the total into that prop's throttle.
+        """
         forward = 0 if self.config["forward_motor"] == "rear" else 1
         if self.swap:
             forward = 1 - forward
-        out = [0.0, 0.0]
-        if pct > 0:
-            out[forward] = pct
-        elif pct < 0:
-            out[1 - forward] = -pct
-        return out
+        base = self.curve.thrust(base_pct)
+        newtons = [base, base]
+        newtons[forward] += fwd
+        newtons[1 - forward] += back
+        newtons = [min(n, self.curve.thrust(self.cap_pct)) for n in newtons]
+        pct = [min(self.cap_pct, self.curve.throttle(n)) if n > 0 else 0.0 for n in newtons]
+        return pct, newtons
 
     def tick(self, now):
         """Called every SEND_PERIOD_S. Returns lines for the Teensy."""
@@ -420,18 +621,20 @@ class Controller:
         elif self.state == "hold" and now - self.state_since >= ARM_HOLD_S:
             self.state, self.state_since = "armed", now
 
-        pct = 0.0
+        fwd = back = 0.0
         if self.state == "armed":
             if self.mode == "speed":
-                pct, reason = self.speed_pct(now)
+                fwd, back, reason = self.speed_thrusts(now)
                 if reason:
                     lines += self.stop(reason)
-                    pct = 0.0
+                    fwd = back = 0.0
             else:
-                pct = self.thr * self.max_pct
+                push = self.thr * self.push_range()            # thrust mode: stick = N above idle
+                fwd, back = max(0.0, push), max(0.0, -push)
         if self.state != "armed":
             self.reset_speed_loop()
-        self.cmd_pct = self.throttle_split(pct)
+        self.cmd_net_n = fwd - back
+        self.cmd_pct, self.cmd_n = self.throttle_split(fwd, back, self.base_pct if self.state == "armed" else 0.0)
         self.cmd_steer_deg = -self.steer * self.steer_limit     # + on the Teensy = left
         if self.gimbal_cmd is not None:
             g0, g1 = self.gimbal_cmd
@@ -452,8 +655,16 @@ class Controller:
         fresh = t is not None and now - self.telemetry_at <= TELEMETRY_STALE_S
         hold_left = ARM_HOLD_S - (now - self.state_since) if self.state == "hold" else 0.0
         est = self.speed_now(now)
+        try:
+            pose_us = [round(p) for p in self.pose_pulses()]
+        except (TypeError, ValueError):
+            pose_us = None
         return {
             "t": "status",
+            "gimbal_offset": self.gimbal_offset,
+            "gimbal_pose_us": pose_us,
+            "gimbal_max": float(self.config["gimbal_adjust_max_deg"]),
+            "gimbal_posed": self.posed,
             "state": self.state,
             "hold_left": round(max(0.0, hold_left), 1),
             "stop_reason": self.last_stop_reason,
@@ -462,8 +673,10 @@ class Controller:
             "steer_zero": self.zeros[2:4] if self.zeros else None,
             "steer_limit": self.steer_limit,
             "cap_pct": self.cap_pct,
+            "base_pct": self.base_pct,
             "forward_motor": self.config["forward_motor"],
             "cmd_pct": [round(v, 1) for v in self.cmd_pct],
+            "cmd_n": [round(v, 2) for v in self.cmd_n],
             "cmd_steer": round(self.cmd_steer_deg, 1),
             "mode": self.mode,
             "speed_cap": self.speed_cap,
@@ -472,6 +685,111 @@ class Controller:
             "vdes": round(self.vdes, 2),
             "braking": self.braking,
         }
+
+    def log_row(self, now):
+        """One drive-log row (LOG_FIELDS order) for what this tick sent; t is filled in by DriveLog."""
+        t = self.telemetry
+        fresh = t is not None and now - self.telemetry_at <= TELEMETRY_STALE_S
+        est = self.speed_now(now)
+        def r(value, digits=3):
+            return "" if value is None else round(value, digits)
+
+        def tv(key, i=None):                 # a telemetry value, blank when telemetry is stale
+            if not fresh:
+                return ""
+            return round(t[key] if i is None else t[key][i], 2)
+
+        return [None, self.state, self.mode, r(self.thr), r(self.vmax, 2), r(self.vdes),
+                r(est and est["speed"]), r(est and est["accel"]), r(self.accel_f),
+                "" if est is None else int(est["still"]),
+                r(est and est["acc_dev"], 4), r(est and est["gyro_dev"], 2),
+                "" if est is None or est["prop_idle"] is None else int(est["prop_idle"]),
+                r(self.cmd_net_n, 3), r(self.i_term, 3), int(self.braking), r(self.base_pct, 1),
+                r(self.max_pct, 1), r(self.cmd_n[0], 3), r(self.cmd_n[1], 3),
+                r(self.cmd_pct[0], 2), r(self.cmd_pct[1], 2),
+                tv("esc_pct", 0), tv("esc_pct", 1), tv("gimbal", 0), tv("gimbal", 1), r(self.cmd_steer_deg, 1),
+                tv("pitch"), tv("roll"), tv("yaw"), tv("accel", 0), tv("accel", 1), tv("accel", 2),
+                self.last_stop_reason if self.state == "idle" else ""]
+
+
+# ---------------- Drive log ----------------
+
+class DriveLog:
+    """Records every tick from ARM until LOG_TAIL_S after the STOP, one CSV per drive.
+
+    Files go to drive_logs/drive_<date>_<time>_<mode>.csv. The first line is a
+    "# config: {...}" comment with the gains used (pandas: comment="#").
+    """
+
+    def __init__(self, directory=LOG_DIR):
+        self.directory = directory
+        self.file = None
+        self.writer = None
+        self.start = self.stopped_at = self.flushed_at = 0.0
+        self.path = None
+
+    def update(self, ctrl, now, wall_time=None):
+        """Call after every Controller.tick. Returns a message when a log starts or ends."""
+        message = None
+        driving = ctrl.state != "idle"
+        if self.file is None:
+            if not driving:
+                return None
+            message = self.open(ctrl, now, time.time() if wall_time is None else wall_time)
+            if self.file is None:
+                return message
+        if driving:
+            self.stopped_at = None
+        elif self.stopped_at is None:
+            self.stopped_at = now
+        row = ctrl.log_row(now)
+        row[0] = round(now - self.start, 3)
+        try:
+            self.writer.writerow(row)
+            if now - self.flushed_at >= LOG_FLUSH_S:
+                self.file.flush()
+                self.flushed_at = now
+        except OSError as error:
+            self.close()
+            return f"drive log stopped: {error}"
+        if self.stopped_at is not None and now - self.stopped_at >= LOG_TAIL_S:
+            message = f"drive log saved: {self.path.name}"
+            self.close()
+        return message
+
+    def open(self, ctrl, now, wall_time):
+        try:
+            self.directory.mkdir(exist_ok=True)
+            stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(wall_time))
+            self.path = self.directory / f"drive_{stamp}_{ctrl.mode}.csv"
+            self.file = open(self.path, "w", newline="")
+            config = {k: ctrl.config.get(k) for k in LOG_CONFIG_KEYS}
+            self.file.write(f"# config: {json.dumps(config)}\n")
+            self.writer = csv.writer(self.file)
+            self.writer.writerow(LOG_FIELDS)
+            self.prune()
+        except OSError as error:
+            self.close()
+            return f"cannot record drive log: {error}"
+        self.start = self.flushed_at = now
+        self.stopped_at = None
+        return None
+
+    def prune(self):
+        logs = sorted(self.directory.glob("drive_*.csv"))
+        for old in logs[:-LOG_KEEP]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+
+    def close(self):
+        if self.file is not None:
+            try:
+                self.file.close()
+            except OSError:
+                pass
+        self.file = self.writer = None
 
 
 # ---------------- WebSocket (RFC 6455, just what a browser needs) ----------------
@@ -537,6 +855,7 @@ class RcServer:
     def __init__(self, config):
         self.config = config
         self.ctrl = Controller(config)
+        self.drive_log = DriveLog()
         self.phone = None                    # writer of the connected phone
         self.bridge = None                   # (reader, writer) to pi_bridge
         self.tasks = []
@@ -601,7 +920,10 @@ class RcServer:
         peer = writer.get_extra_info("peername")
         print(f"phone connected from {peer[0] if peer else '?'}", flush=True)
         self.ctrl.reset()
-        self.send_phone({"t": "hello", "cap_pct": self.ctrl.cap_pct, "speed_cap": self.ctrl.speed_cap})
+        curve = self.ctrl.curve
+        self.send_phone({"t": "hello", "cap_pct": self.ctrl.cap_pct, "speed_cap": self.ctrl.speed_cap,
+                         "idle_pct": self.ctrl.base_pct,
+                         "curve": [[p, round(n, 3)] for p, n in zip(curve.pct, curve.n)]})
         self.tasks = [asyncio.create_task(self.tick_loop()), asyncio.create_task(self.status_loop())]
         await self.connect_bridge()          # adds its reader task to self.tasks
         ws = WsReader(reader)
@@ -632,6 +954,7 @@ class RcServer:
             for task in self.tasks:
                 task.cancel()
             self.tasks = []
+            self.drive_log.close()
             await self.bridge_send(["x", "e 0"])
             await self.close_bridge()
             self.ctrl.reset()
@@ -672,6 +995,16 @@ class RcServer:
         lines, error = self.ctrl.on_phone(msg, now)
         if error:
             self.send_phone({"t": "log", "text": f"refused: {error}"})
+        if self.ctrl.poses_to_save:
+            rear, front = self.ctrl.poses_to_save
+            self.ctrl.poses_to_save = None
+            try:
+                save_drive_poses(rear, front)
+                text = f"saved drive poses: rear {rear:.0f} us, front {front:.0f} us"
+            except (OSError, ValueError) as error:
+                text = f"could not save drive poses (used until restart): {error}"
+            print(text, flush=True)
+            self.send_phone({"t": "log", "text": text})
         if lines:
             await self.bridge_send(lines)
 
@@ -737,11 +1070,20 @@ class RcServer:
         while True:
             next_t += SEND_PERIOD_S
             before = self.ctrl.state
-            lines = self.ctrl.tick(time.monotonic())
+            now = time.monotonic()
+            lines = self.ctrl.tick(now)
             if self.bridge is not None and lines:
                 await self.bridge_send(lines)
             if before != self.ctrl.state and self.ctrl.state == "idle" and self.ctrl.last_stop_reason:
                 print(f"STOP: {self.ctrl.last_stop_reason}", flush=True)
+            try:                             # a logging bug must never stop the driving loop
+                message = self.drive_log.update(self.ctrl, now)
+            except Exception as error:       # noqa: BLE001
+                self.drive_log.close()
+                message = f"drive log error: {error!r}"
+            if message:
+                print(message, flush=True)
+                self.send_phone({"t": "log", "text": message})
             await asyncio.sleep(max(0.0, next_t - time.monotonic()))
 
     async def status_loop(self):

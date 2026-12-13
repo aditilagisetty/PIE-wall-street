@@ -21,3 +21,4 @@ fp-info-cache
 
 # RC controller: holds the access code
 pi_bridge/rc_config.json
+pi_bridge/drive_logs/

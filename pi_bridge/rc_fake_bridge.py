@@ -97,8 +97,9 @@ class FakeTeensy:
         return []
 
     def speed_line(self):
-        still = 1 if self.speed == 0 and not any(self.throttle) else 0
-        return f"E,{self.speed:.3f},{self.accel:.2f},{still}"
+        idle = 1 if self.throttle[0] == self.throttle[1] and 0 < self.throttle[0] <= 15 else 0
+        still = 1 if self.speed == 0 and (idle or not any(self.throttle)) else 0
+        return f"E,{self.speed:.3f},{self.accel:.2f},{still},0.0050,0.20,{idle}"
 
     def telemetry(self):
         t = int(time.monotonic() * 1000)

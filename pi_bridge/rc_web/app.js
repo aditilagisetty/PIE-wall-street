@@ -22,12 +22,14 @@ const ui = {
   throttleRaw: 0,          // finger position, -1..1
   steer: 0,                // -1..1, + = right, stays put
   max: store.get('max', 15),
+  base: store.get('base', null),      // idle % for both props while armed; null = the Pi's default
   swap: store.get('swap', false),
   mode: store.get('mode', 'speed'),   // 'speed': stick = speed, let go = brake. 'thrust': stick = thrust
   vmax: store.get('vmax', 0.5),       // m/s at full stick
   sflip: store.get('sflip', false),   // speed sensor direction
   cap: 40,
   speedCap: 1,
+  curve: null,             // [[throttle %, N], ...] from the Pi's thrust curve
   ws: null,
   open: false,
   bridge: false,
@@ -46,6 +48,18 @@ function throttleOut() {
   const x = (a - THROTTLE_DEADZONE) / (1 - THROTTLE_DEADZONE);
   return Math.sign(r) * (THROTTLE_EXPO * x * x * x + (1 - THROTTLE_EXPO) * x);
 }
+
+// Throttle % -> N of one prop, through the Pi's bench thrust curve (null before it arrives).
+function thrustAt(pct) {
+  const c = ui.curve;
+  if (!c || !c.length) return null;
+  if (pct <= c[0][0]) return c[0][1];
+  for (let i = 1; i < c.length; i++) {
+    if (pct <= c[i][0]) return c[i - 1][1] + (c[i][1] - c[i - 1][1]) * (pct - c[i - 1][0]) / (c[i][0] - c[i - 1][0]);
+  }
+  return c[c.length - 1][1];
+}
+const withN = (pct) => { const n = thrustAt(pct); return n === null ? `${pct}%` : `${pct}% · ${n.toFixed(1)} N`; };
 
 // ---------- connection ----------
 function accessCode() {
@@ -94,8 +108,10 @@ function sendStop() {
 }
 
 setInterval(() => {
-  send({ t: 'drive', thr: +throttleOut().toFixed(3), steer: +ui.steer.toFixed(3), max: ui.max, swap: ui.swap,
-         mode: ui.mode, vmax: ui.vmax, sflip: ui.sflip });
+  const msg = { t: 'drive', thr: +throttleOut().toFixed(3), steer: +ui.steer.toFixed(3), max: ui.max, swap: ui.swap,
+                mode: ui.mode, vmax: ui.vmax, sflip: ui.sflip };
+  if (ui.base !== null) msg.base = ui.base;
+  send(msg);
 }, SEND_MS);
 
 setInterval(() => {
@@ -122,10 +138,15 @@ function onMessage(msg) {
   switch (msg.t) {
     case 'hello':
       ui.cap = msg.cap_pct;
+      if (Array.isArray(msg.curve)) ui.curve = msg.curve;
       $('#max').max = ui.cap;
       ui.max = clamp(ui.max, 0, ui.cap);
       $('#max').value = ui.max;
-      $('#max-value').textContent = `${ui.max}%`;
+      $('#max-value').textContent = withN(ui.max);
+      $('#base').max = ui.cap;
+      if (ui.base === null && typeof msg.idle_pct === 'number') ui.base = msg.idle_pct;
+      if (ui.base !== null) ui.base = clamp(ui.base, 0, ui.cap);
+      showBase();
       if (msg.speed_cap) {
         ui.speedCap = msg.speed_cap;
         $('#vmax').max = ui.speedCap;
@@ -190,9 +211,10 @@ function render() {
   else if (s.state === 'idle') setState('idle', 'Disarmed', s.stop_reason ? `Stopped: ${s.stop_reason}` : 'Props off');
   else if (s.state === 'posing') setState('arming', 'Arming', 'Moving gimbals to the drive poses');
   else if (s.state === 'arming') setState('arming', 'Arming', 'Waiting for the ESCs');
-  else if (s.state === 'hold') setState('arming', 'Armed', `Throttle unlocks in ${s.hold_left.toFixed(1)} s`);
+  else if (s.state === 'hold') setState('arming', 'Armed', `Props start at idle in ${s.hold_left.toFixed(1)} s`);
   else if (s.state === 'armed' && s.braking) setState('armed', 'Braking', 'Stopping with the other prop');
-  else if (s.state === 'armed') setState('armed', 'Armed', s.mode === 'speed' ? 'Driving by speed. Let go = brake.' : 'Driving. STOP to disarm.');
+  else if (s.state === 'armed') setState('armed', 'Armed', s.mode === 'speed'
+    ? `Both props at ${s.base_pct}% idle. Let go = brake.` : `Both props at ${s.base_pct}% idle. STOP to disarm.`);
 
   const canArm = ui.open && ((ui.bridge && teensy && s.state === 'idle') || !ui.bridge);
   $('#arm').disabled = !canArm;
@@ -209,15 +231,17 @@ function render() {
   $('#vmax-value').textContent = `${ui.vmax.toFixed(2)} m/s`;
   $('#max-label').textContent = mode === 'speed' ? 'Max thrust' : 'Max throttle';
   $('#throttle-hint').textContent = mode === 'speed'
-    ? 'Drag up = forward speed, down = back. Let go = brake to a stop.'
-    : 'Drag up = forward, down = back. Let go = stop.';
+    ? 'Drag up = forward speed, down = back. Let go = brake to a stop, then idle.'
+    : 'Drag up = forward, down = back. Let go = both props at idle.';
+  $('#base-warn').hidden = ui.base === null || ui.base < ui.max;
   $('#swap').disabled = $('#sflip').disabled = !idle;
   $('#t-speed').textContent = s && s.speed !== null && s.speed !== undefined ? `${s.speed.toFixed(2)} m/s` : '--';
   $('#t-target').textContent = s && mode === 'speed' ? (s.braking ? 'stop' : `${s.vdes.toFixed(2)} m/s`) : '--';
 
   const t = s && s.telemetry;
-  $('#t-rear').textContent = t ? `${t.esc_pct[0].toFixed(0)}%` : '--';
-  $('#t-front').textContent = t ? `${t.esc_pct[1].toFixed(0)}%` : '--';
+  const esc = (i) => `${t.esc_pct[i].toFixed(0)}%` + (s.cmd_n ? ` · ${s.cmd_n[i].toFixed(1)} N` : '');
+  $('#t-rear').textContent = t ? esc(0) : '--';
+  $('#t-front').textContent = t ? esc(1) : '--';
   $('#t-steer').textContent = t ? `${t.steer >= 0 ? 'L' : 'R'} ${Math.abs(t.steer).toFixed(1)}°` : '--';
   $('#t-gimbal').textContent = t ? `${t.gimbal[0].toFixed(0)}° / ${t.gimbal[1].toFixed(0)}°` : '--';
   $('#t-pitch').textContent = t ? fmt(t.pitch, 1, '°') : '--';
@@ -231,8 +255,25 @@ function render() {
     $('#trim-0').textContent = s.steer_zero ? `${s.steer_zero[0].toFixed(1)}°` : '--';
     $('#trim-1').textContent = s.steer_zero ? `${s.steer_zero[1].toFixed(1)}°` : '--';
     $('#steer-limit-text').textContent = `Full stick = ${s.steer_limit.toFixed(1)}° turn (outer wheel at the Teensy's wheel limit).`;
+    renderGimbals(s);
   }
   renderSticks();
+}
+
+function renderGimbals(s) {
+  const off = s.gimbal_offset || [0, 0];
+  const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(0)}°`;
+  $('#gimbal-0').textContent = signed(off[0]);
+  $('#gimbal-1').textContent = signed(off[1]);
+  const ready = ui.open && ui.bridge && s.teensy;
+  document.querySelectorAll('.trim button[data-gimbal], #gimbal-reset, #gimbal-save').forEach((b) => { b.disabled = !ready; });
+  const unsaved = off[0] !== 0 || off[1] !== 0;
+  $('#gimbal-save').disabled = !ready || !unsaved;
+  $('#gimbal-reset').disabled = !ready || !unsaved;
+  const pulses = s.gimbal_pose_us ? `Rear ${s.gimbal_pose_us[0]} µs, front ${s.gimbal_pose_us[1]} µs. ` : '';
+  const where = s.gimbal_posed ? '' : 'The gimbals hold still until you tap a button here or ARM. ';
+  $('#gimbal-text').textContent = `${pulses}${where}Up to ±${s.gimbal_max}° from the saved pose.`
+    + (unsaved ? ' Not saved: lost when the Pi restarts.' : '');
 }
 
 function renderSticks() {
@@ -246,9 +287,15 @@ function renderSticks() {
   fill.style.top = ui.throttleRaw >= 0 ? `calc(50% - ${h}px)` : '50%';
   const s = ui.status;
   const speedMode = (s && s.state !== 'idle' ? s.mode : ui.mode) === 'speed';
-  const amount = speedMode ? `${Math.abs(thr * ui.vmax).toFixed(2)} m/s` : `${Math.abs(thr * ui.max).toFixed(0)}%`;
+  // Thrust mode: the pushing prop's thrust goes from idle (stick centered) to Max throttle (full stick).
+  const base = ui.base === null ? 0 : ui.base;
+  const baseN = thrustAt(base), maxN = thrustAt(ui.max);
+  let amount;
+  if (speedMode) amount = `${Math.abs(thr * ui.vmax).toFixed(2)} m/s`;
+  else if (baseN === null) amount = `${(base + Math.abs(thr) * Math.max(0, ui.max - base)).toFixed(0)}%`;
+  else amount = `${(baseN + Math.abs(thr) * Math.max(0, maxN - baseN)).toFixed(1)} N`;
   $('#throttle-readout').textContent = thr > 0 ? `Forward ${amount}` : thr < 0 ? `Back ${amount}`
-    : speedMode ? (s && s.braking ? 'Braking' : 'Stop') : '0%';
+    : speedMode ? (s && s.braking ? 'Braking' : 'Stop') : `Idle ${withN(base)}`;
 
   const hTrack = $('#steer-zone .track');
   const hTravel = (hTrack.clientWidth - 56) / 2;
@@ -347,9 +394,21 @@ $('#stop').addEventListener('pointerdown', (e) => { e.preventDefault(); sendStop
 
 $('#max').addEventListener('input', (e) => {
   ui.max = clamp(+e.target.value, 0, ui.cap);
-  $('#max-value').textContent = `${ui.max}%`;
+  $('#max-value').textContent = withN(ui.max);
   store.set('max', ui.max);
-  renderSticks();
+  render();
+});
+
+function showBase() {
+  if (ui.base === null) return;
+  $('#base').value = ui.base;
+  $('#base-value').textContent = withN(ui.base);
+}
+$('#base').addEventListener('input', (e) => {
+  ui.base = clamp(+e.target.value, 0, ui.cap);
+  showBase();
+  store.set('base', ui.base);
+  render();
 });
 
 // ---------- settings ----------
@@ -368,9 +427,14 @@ $('#vmax').addEventListener('input', (e) => {
   store.set('vmax', ui.vmax);
   render();
 });
-document.querySelectorAll('.trim button').forEach((b) => {
+document.querySelectorAll('.trim button[data-wheel]').forEach((b) => {
   b.addEventListener('click', () => send({ t: 'trim', wheel: +b.dataset.wheel, delta: +b.dataset.delta }));
 });
+document.querySelectorAll('.trim button[data-gimbal]').forEach((b) => {
+  b.addEventListener('click', () => send({ t: 'gimbal', action: 'nudge', which: +b.dataset.gimbal, delta: +b.dataset.delta }));
+});
+$('#gimbal-reset').addEventListener('click', () => send({ t: 'gimbal', action: 'reset' }));
+$('#gimbal-save').addEventListener('click', () => send({ t: 'gimbal', action: 'save' }));
 $('#forget-code').addEventListener('click', () => {
   store.set('code', '');
   $('#settings').hidden = true;
@@ -396,6 +460,7 @@ $('#code-form').addEventListener('submit', (e) => {
 // ---------- start ----------
 $('#max').value = ui.max;
 $('#max-value').textContent = `${ui.max}%`;
+showBase();
 $('#swap').checked = ui.swap;
 $('#sflip').checked = ui.sflip;
 $('#vmax').value = ui.vmax;

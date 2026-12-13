@@ -42,7 +42,7 @@
         <div class="knob" id="throttle-knob"></div>
       </div>
       <div class="zone-readout" id="throttle-readout">0%</div>
-      <div class="zone-hint" id="throttle-hint">Drag up = forward, down = back. Let go = stop.</div>
+      <div class="zone-hint" id="throttle-hint">Drag up = forward, down = back. Let go = both props at idle.</div>
     </section>
 
     <section class="center">
@@ -70,6 +70,12 @@
         <span><span id="max-label">Max throttle</span> <b id="max-value">15%</b></span>
         <input type="range" id="max" min="0" max="40" step="1" value="15">
       </label>
+
+      <label class="max">
+        <span>Idle (both props) <b id="base-value">10%</b></span>
+        <input type="range" id="base" min="0" max="40" step="1" value="10">
+      </label>
+      <p class="muted small" id="base-warn" hidden>Max throttle must be above idle, or the stick does nothing.</p>
 
       <div class="telemetry">
         <div><span>Speed</span><b id="t-speed">--</b></div>
@@ -133,6 +139,30 @@
         <button class="btn small" data-wheel="1" data-delta="0.5">+0.5&deg;</button>
       </div>
       <p class="muted small" id="steer-limit-text"></p>
+
+      <h3>Gimbal angles</h3>
+      <p class="muted">Tilt each prop away from its saved drive pose. Works armed or disarmed, and the gimbal moves as soon as you tap. <b>Save as drive pose</b> keeps the new angles on the Pi for every ARM after this.</p>
+      <div class="trim gimbal">
+        <span>Rear</span>
+        <button class="btn small" data-gimbal="0" data-delta="-5">&minus;5&deg;</button>
+        <button class="btn small" data-gimbal="0" data-delta="-1">&minus;1&deg;</button>
+        <b id="gimbal-0">--</b>
+        <button class="btn small" data-gimbal="0" data-delta="1">+1&deg;</button>
+        <button class="btn small" data-gimbal="0" data-delta="5">+5&deg;</button>
+      </div>
+      <div class="trim gimbal">
+        <span>Front</span>
+        <button class="btn small" data-gimbal="1" data-delta="-5">&minus;5&deg;</button>
+        <button class="btn small" data-gimbal="1" data-delta="-1">&minus;1&deg;</button>
+        <b id="gimbal-1">--</b>
+        <button class="btn small" data-gimbal="1" data-delta="1">+1&deg;</button>
+        <button class="btn small" data-gimbal="1" data-delta="5">+5&deg;</button>
+      </div>
+      <div class="gimbal-actions">
+        <button class="btn small" id="gimbal-reset">Back to saved pose</button>
+        <button class="btn small" id="gimbal-save">Save as drive pose</button>
+      </div>
+      <p class="muted small" id="gimbal-text"></p>
 
       <h3>Access</h3>
       <button class="btn small" id="forget-code">Forget access code</button>

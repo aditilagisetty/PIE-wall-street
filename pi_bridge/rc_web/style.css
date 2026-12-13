@@ -195,6 +195,8 @@ input[type="range"] { width: 100%; accent-color: var(--orange); touch-action: pa
 .toggle input { width: 20px; height: 20px; accent-color: var(--orange); }
 .trim { display: grid; grid-template-columns: 1fr auto 64px auto; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.88rem; font-weight: 600; }
 .trim b { font-family: var(--mono); text-align: center; color: var(--ink); }
+.trim.gimbal { grid-template-columns: 1fr auto auto 64px auto auto; }
+.gimbal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 #code-input { font: 600 1.5rem var(--mono); letter-spacing: 0.3em; text-align: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); width: 100%; -webkit-user-select: text; user-select: text; }
 .error { color: var(--stop); font-weight: 700; }
 

@@ -78,9 +78,11 @@
  *     pitch,roll,yaw,accel_x,accel_y,accel_z
  *     (angles in degrees, acceleration in g; "nan" when unavailable)
  *   After "e 1", also:
- *   E,speed,accel,still
+ *   E,speed,accel,still,acc_dev,gyro_dev,idle
  *     forward speed in m/s along the car's x axis (IMU only, see updateSpeed),
- *     forward acceleration in m/s^2, still = 1 while the car is standing still
+ *     forward acceleration in m/s^2, still = 1 while the car is standing still,
+ *     then the vibration-filtered stillness measures (acc_dev in g, gyro_dev in
+ *     deg/s) and idle = 1 while both props sit at the same low throttle
  *
  * Libraries: ICM45686 by TDK/Invensense (Library Manager).
  */
@@ -406,6 +408,13 @@ float spdAccDev = 0;                         // filtered | |a| - 1 g |
 float spdGyroBias[3] = {0, 0, 0};            // rad/s, on top of gyroBias
 float spdGyroAvg[3] = {0, 0, 0};             // slow average of the gyro, rad/s
 float spdGyroDev = 1;                        // filtered change from that average, rad/s
+float spdAccLp[3] = {0, 0, 1};               // vibration-filtered accel, g (for "still" while idling)
+float spdGyroLp[3] = {0, 0, 0};              // vibration-filtered gyro, rad/s
+float spdAccDevLp = 0;                       // like spdAccDev, from spdAccLp
+float spdGyroDevLp = 1;                      // like spdGyroDev, from spdGyroLp, rad/s
+float spdThrPrev[2] = {0, 0};                // throttle when it last moved
+unsigned long spdThrMovedMs = 0;
+bool  spdIdle = false;                       // both props held at the same low throttle
 bool  spdStill = false;
 unsigned long spdQuietSinceMs = 0;
 bool  speedReport = false;                   // "e 1": send E lines
@@ -567,10 +576,14 @@ void tiltStep(float q[4], const float aIn[3], float w[3], float dt, float kp) {
 // ---------- Speed estimate (for the phone's speed control) ----------
 // The car has no wheel encoders, so forward speed comes from the IMU alone:
 // integrate the car's forward acceleration with gravity removed. That drifts,
-// so the speed is reset to 0 whenever the car is clearly standing still (props
-// at 0, no rotation, a steady 1 g). Gravity is removed with a separate tilt
-// estimate that trusts gravity only while the car is still, so speeding up is
-// not mistaken for tilting. The pitch/roll telemetry above is not affected.
+// so the speed is reset to 0 whenever the car is clearly standing still (no
+// rotation, a steady 1 g) with the props either off or idling: both held at the
+// same low throttle (the phone's Idle) for a while, so they push against each
+// other and nothing is trying to move the car. Idling props shake the IMU, so
+// that test uses copies of the accel and gyro with the vibration filtered out.
+// Gravity is removed with a separate tilt estimate that trusts gravity only
+// while the car is still, so speeding up is not mistaken for tilting. The
+// pitch/roll telemetry above is not affected.
 const float GRAVITY_MPS2 = 9.80665;
 // Still: the gyro barely changes (so a gyro offset from a bumped power-up
 // calibration doesn't block it) and reads below a loose limit,
@@ -583,6 +596,9 @@ const unsigned long SPEED_STILL_FORCE_MS = 1000; // ... this long, then it is re
 const float SPEED_TILT_KP = 1.0;             // gravity pull while still
 const float SPEED_BIAS_TAU_S = 0.5;          // forward-accel offset learned while still
 const float SPEED_GYRO_BIAS_TAU_S = 2.0;     // gyro offset learned while still
+const float SPEED_IDLE_MAX_PCT = 15.0;       // idling = both props at the same throttle, at most this ...
+const unsigned long SPEED_IDLE_SETTLE_MS = 600; // ... unchanged for this long (props take ~0.5 s to settle)
+const float SPEED_VIB_LP_S = 0.1;            // filter for the idling test (prop vibration is ~100 Hz)
 
 // r = q v q* (rotate v by q)
 void quatRotate(const float q[4], const float v[3], float r[3]) {
@@ -613,10 +629,36 @@ void updateSpeed(const float a[3], const float wIn[3], float dt, unsigned long n
   }
   spdGyroDev += (sqrtf(d2) - spdGyroDev) * min(1.0f, dt / 0.1f);
 
+  // The same measures with the prop vibration filtered out, for idling
+  float kv = min(1.0f, dt / SPEED_VIB_LP_S), wl2 = 0, dl2 = 0;
+  for (int i = 0; i < 3; i++) {
+    spdAccLp[i] += (a[i] - spdAccLp[i]) * kv;
+    spdGyroLp[i] += (w[i] - spdGyroLp[i]) * kv;
+    wl2 += spdGyroLp[i] * spdGyroLp[i];
+    dl2 += (spdGyroLp[i] - spdGyroAvg[i]) * (spdGyroLp[i] - spdGyroAvg[i]);
+  }
+  float anl = sqrtf(spdAccLp[0]*spdAccLp[0] + spdAccLp[1]*spdAccLp[1] + spdAccLp[2]*spdAccLp[2]);
+  spdAccDevLp += (fabsf(anl - 1.0f) - spdAccDevLp) * min(1.0f, dt / 0.1f);
+  spdGyroDevLp += (sqrtf(dl2) - spdGyroDevLp) * min(1.0f, dt / 0.1f);
+
+  // Idling: both props asked for the same low throttle, unchanged long enough
+  // for the glide and the props' own spin-up/down to finish
   bool propsOff = !armed || (throttle[0] == 0 && throttle[1] == 0);
-  bool quiet = propsOff && spdGyroDev * RAD_TO_DEG < SPEED_STILL_GYRO_DEV_DPS
-               && sqrtf(wn2) * RAD_TO_DEG < SPEED_STILL_GYRO_DPS
-               && spdAccDev < SPEED_STILL_ACCEL_G;
+  if (throttleTarget[0] != spdThrPrev[0] || throttleTarget[1] != spdThrPrev[1]) {
+    spdThrPrev[0] = throttleTarget[0];
+    spdThrPrev[1] = throttleTarget[1];
+    spdThrMovedMs = nowMs;
+  }
+  spdIdle = armed && !propsOff && throttleTarget[0] == throttleTarget[1]
+            && throttleTarget[0] <= SPEED_IDLE_MAX_PCT
+            && nowMs - spdThrMovedMs >= SPEED_IDLE_SETTLE_MS;
+
+  bool quiet = (propsOff && spdGyroDev * RAD_TO_DEG < SPEED_STILL_GYRO_DEV_DPS
+                && sqrtf(wn2) * RAD_TO_DEG < SPEED_STILL_GYRO_DPS
+                && spdAccDev < SPEED_STILL_ACCEL_G)
+            || (spdIdle && spdGyroDevLp * RAD_TO_DEG < SPEED_STILL_GYRO_DEV_DPS
+                && sqrtf(wl2) * RAD_TO_DEG < SPEED_STILL_GYRO_DPS
+                && spdAccDevLp < SPEED_STILL_ACCEL_G);
   if (!quiet) spdQuietSinceMs = nowMs;
   unsigned long quietMs = nowMs - spdQuietSinceMs;
   spdStill = quiet && ((quietMs >= SPEED_STILL_MS && fabsf(spdV) < SPEED_ZUPT_MAX_MPS)
@@ -653,9 +695,13 @@ void sendSpeed() {
   if (imuMode == IMU_RUN && spdInit && millis() - imuAccelMs < 250) {
     out.print(spdV, 3);  out.print(',');
     out.print(spdA, 2);  out.print(',');
-    out.println(spdStill ? 1 : 0);
+    out.print(spdStill ? 1 : 0); out.print(',');
+    bool lp = spdIdle;                     // report what the stillness test is using
+    out.print(lp ? spdAccDevLp : spdAccDev, 4); out.print(',');
+    out.print((lp ? spdGyroDevLp : spdGyroDev) * RAD_TO_DEG, 2); out.print(',');
+    out.println(spdIdle ? 1 : 0);
   } else {
-    out.println(F("nan,nan,0"));
+    out.println(F("nan,nan,0,nan,nan,0"));
   }
 }
 
