@@ -134,6 +134,7 @@ class WallTracker:
         self.softfall_start_s = 0.0
         self.softfall_switch_s = None
         self.softfall_rear_cut = False
+        self.softfall_on_teensy = False   # set once the "f" line is built: the Teensy runs it
         self.last_client_s = time.monotonic()
         self.last_imu_s = time.monotonic()
 
@@ -170,7 +171,12 @@ class WallTracker:
 
     def set_softfall(self, front_pct, rear_pct, front_ramp_s, rear_ramp_s, final_front_pct, final_ramp_s,
                      final_delay_s, rear_hold_s):
-        """Soft fall (reverse flip-up), run here on every IMU sample (no laptop in the loop).
+        """Check and store the soft fall (reverse flip-up) settings.
+
+        The Teensy runs it on every IMU sample, from the line that
+        teensy_softfall_command builds. softfall_pct and command_for_pitch below
+        are the reference the firmware's softFallStep must match; the tests
+        compare the two.
 
         On the wall the front faces the wall and the rear pulls away from it:
         front eases 0 -> front_pct over front_ramp_s, then rear 0 -> rear_pct
@@ -201,6 +207,51 @@ class WallTracker:
         self.softfall_switch_s = None
         self.softfall_rear_cut = False
         self.heartbeat()
+
+    def gimbal_fw(self, control_theta, mode):
+        """(rear, front) gimbal targets in firmware degrees, the units of the Teensy "s" command."""
+        rear_pulse = rear_pulse_for_mode(self.rear_zero_us, self.rear_wall_us, control_theta, mode)
+        front_pulse = front_pulse_from_up_down(self.front_zero_us, self.front_down_us, control_theta, mode)
+        rear_fw = (rear_pulse - 1500) * GIMBAL_DEG_PER_US - self.rear_fw_zero
+        front_fw = -((front_pulse - 1500) * GIMBAL_DEG_PER_US - self.front_fw_zero)
+        return rear_fw, front_fw
+
+    def _straight_gimbal_line(self, servo, mode, lo_deg):
+        """(a, b) with target = a + b * angle for angle in [lo_deg, 90]; refuses a path that is not straight."""
+        def at(angle):
+            return self.gimbal_fw(angle, mode)[servo]
+        v_lo, v_hi = at(lo_deg), at(90.0)
+        b = (v_hi - v_lo) / (90.0 - lo_deg)
+        a = v_hi - 90.0 * b
+        for angle in (lo_deg + (90.0 - lo_deg) * f for f in (.25, .5, .75)):
+            if abs(at(angle) - (a + b * angle)) > 1e-6:
+                raise ValueError("soft-fall gimbal path is not a straight line; the Teensy cannot run it")
+        if max(abs(v_lo), abs(v_hi)) > 270:
+            raise ValueError("Wall-facing servo command exceeds Teensy range")
+        return a, b
+
+    def teensy_softfall_command(self, dry=False):
+        """The Teensy "f" line that runs the soft fall stored by set_softfall.
+
+        The Teensy steps it on every IMU sample (400 Hz) instead of this tracker
+        stepping it on every 50 Hz telemetry line. Each gimbal target is sent as
+        a straight line in firmware degrees, worked out here from the saved marks
+        with the functions command_for_pitch uses. Before the switch the rear
+        holds the angle at or above SOFTFALL_TRIGGER_DEG; the other lines hold
+        it inside 0-90°. From here on command_for_telemetry answers each
+        telemetry line with the heartbeat "h" only.
+        """
+        if self.softfall is None:
+            raise ValueError("Set the soft fall first")
+        numbers = [1.0 if dry else 0.0, self.imu_zero_raw_deg,
+                   SOFTFALL_TRIGGER_DEG, SOFTFALL_REAR_CUT_DEG, SOFTFALL_OFF_DEG,
+                   *self._straight_gimbal_line(0, "softfall", SOFTFALL_TRIGGER_DEG),
+                   *self._straight_gimbal_line(0, "softfall_down", 0.0),
+                   *self._straight_gimbal_line(1, "softfall", 0.0),
+                   *self._straight_gimbal_line(1, "softfall_down", 0.0),
+                   *self.softfall]
+        self.softfall_on_teensy = True
+        return ("f " + " ".join(f"{v:.6f}" for v in numbers) + "\n").encode("ascii")
 
     def softfall_pct(self, theta_deg, now=None):
         """(rear %, front %) at time now; latches the gimbal switch below SOFTFALL_TRIGGER_DEG.
@@ -254,12 +305,7 @@ class WallTracker:
             self.rear_pct, self.front_pct = self.softfall_pct(theta_deg)
             if self.softfall_switch_s is not None:
                 front_mode = "softfall_down"
-        rear_pulse = rear_pulse_for_mode(self.rear_zero_us, self.rear_wall_us,
-                                         control_theta, front_mode)
-        front_pulse = front_pulse_from_up_down(self.front_zero_us, self.front_down_us,
-                                               control_theta, front_mode)
-        rear_fw = ((rear_pulse - 1500) * .150 - self.rear_fw_zero)
-        front_fw = -((front_pulse - 1500) * .150 - self.front_fw_zero)
+        rear_fw, front_fw = self.gimbal_fw(control_theta, front_mode)
         if abs(rear_fw) > 270 or abs(front_fw) > 270:
             raise ValueError("Wall-facing servo command exceeds Teensy range")
         if self.pflip is not None:
@@ -275,4 +321,11 @@ class WallTracker:
         parts = line.decode("ascii", "replace").strip().split(",")
         if len(parts) < 16 or parts[0] != "T":
             raise ValueError("Invalid Teensy telemetry")
+        if self.softfall_on_teensy:
+            # The Teensy steps soft fall itself and checks the angle; keep its
+            # watchdog fed while the laptop heartbeat and the IMU are live.
+            if not math.isfinite(float(parts[10])):
+                raise ValueError("IMU pitch unavailable")
+            self.last_imu_s = time.monotonic()
+            return b"h\n"
         return self.command_for_pitch(float(parts[10]))

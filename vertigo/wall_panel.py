@@ -33,7 +33,7 @@ P_MAX_FRONT_N = 20.0
 P_RAMP_IN_S = 7.0
 LOG_DIR = HERE / "logs"
 
-# Soft fall = reverse flip-up, run on the Pi. On the wall: front at
+# Soft fall = reverse flip-up, run on the Teensy (the Pi passes it on). On the wall: front at
 # wall-facing + 65° CCW and ramps to SOFTFALL_FRONT_N, then the rear (pulling away) ramps to
 # SOFTFALL_REAR_N; SOFTFALL_FINAL_DELAY_S into the rear ramp the front ramps to
 # SOFTFALL_FINAL_FRONT_N. Separately, once the chassis drops below
@@ -522,10 +522,10 @@ class WallPanel:
                                  SOFTFALL_REAR_HOLD_S)
 
     def _softfall_control(self):
-        """Display and log only; the Pi runs the sequence."""
+        """Display and log only; the Teensy runs the sequence."""
         t = time.monotonic() - self.auto_start
         if not self.link.softfall_confirmed and t > 0.7:
-            raise HardwareError("Pi did not confirm soft fall; deploy the updated pi_bridge to the Pi")
+            raise HardwareError("Soft fall not confirmed; flash the updated Teensy firmware and deploy the updated pi_bridge")
         rear_pct, front_pct = self.link.latest["esc_pct"]
         rear, front = (curve.estimated_thrust_for_pulse(1000 + 10 * pct) for curve, pct in
                        zip((self.curves.rear, self.curves.front), (rear_pct, front_pct)))
@@ -552,7 +552,7 @@ class WallPanel:
         phase += (f"; below {SOFTFALL_TRIGGER_DEG:g}°: rear facing wall" if switched
                   else f"; gimbals switch below {SOFTFALL_TRIGGER_DEG:g}°")
         label = "Soft fall DRY RUN, motors off" if self.auto == "softfall_dry" else "Soft fall"
-        self.status.set(f"{label} (on Pi): {phase}. Angle {self.angle:.1f}°, front {front:.2f} N, "
+        self.status.set(f"{label} (on Teensy): {phase}. Angle {self.angle:.1f}°, front {front:.2f} N, "
                         f"rear {rear:.2f} N. STOP or Esc to disarm.")
 
     def _close_p_log(self):

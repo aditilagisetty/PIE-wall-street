@@ -55,6 +55,10 @@
  *                   measured from real level (gravity). Right only if the IMU
  *                   board is mounted flat and square. Saved.
  *   e 1 / e 0       speed reports (E lines, below) on / off. Off at power-up.
+ *   f <21 numbers>  start soft fall (reverse flip-up), run here on every IMU
+ *                   sample. pi_bridge builds this line; see startSoftFall.
+ *   h               soft-fall heartbeat (the Pi sends one per telemetry line).
+ *                   During soft fall only x, v, h, p and e are accepted.
  *
  * IMU (ICM-45686 on I2C, 0x68 or 0x69, found automatically):
  *   pitch + = nose up, roll + = right side down, yaw + = turned left.
@@ -83,6 +87,11 @@
  *     forward acceleration in m/s^2, still = 1 while the car is standing still,
  *     then the vibration-filtered stillness measures (acc_dev in g, gyro_dev in
  *     deg/s) and idle = 1 while both props sit at the same low throttle
+ *   While soft fall runs, also:
+ *   F,time since start ms,chassis angle,switched,rear cut,rear %,front %,
+ *     rear gimbal target,front gimbal target,dry
+ *     (% = the schedule's command before throttle smoothing; dry = 1 means
+ *     the ESCs get 0 whatever the schedule says)
  *
  * Libraries: ICM45686 by TDK/Invensense (Library Manager).
  */
@@ -230,6 +239,29 @@ unsigned long stopHoldStartMs = 0;
 unsigned long lastLoopMs = 0;
 unsigned long lastTelemetryMs = 0;
 
+// Soft fall (reverse flip-up), started by "f". The Pi works out the gimbal
+// lines from its saved servo marks and sends the thresholds, so the numbers
+// live in pi_bridge/wall_tracker.py. The timing and angle rules below must
+// match WallTracker.softfall_pct and command_for_pitch there.
+// Gimbal lines are in firmware degrees (the "s" command's units):
+//   target = a + b * angle, with angle held inside [lo, 90].
+//   lo is the trigger angle for the rear before the switch, 0 for the others.
+struct SoftFall {
+  bool active = false;
+  bool dry = false;            // compute everything, but the ESCs get 0
+  bool switched = false;       // latched the first time angle < triggerDeg
+  bool rearCut = false;        // latched once tipping below rearCutDeg after the rear starts
+  bool newSample = false;      // set by updateImu, used by softFallStep
+  unsigned long startUs = 0;
+  float imuZero = 0;           // angle = imuZero - pitch
+  float triggerDeg = 85, rearCutDeg = 88, offDeg = 10;
+  float rearUp[2], rearDown[2], frontUp[2], frontDown[2];  // {a, b}: before / after the switch
+  float frontPct = 0, rearPct = 0, frontRampS = 1, rearRampS = 1;
+  float finalPct = 0, finalRampS = 1, finalDelayS = 0, rearHoldS = 0;
+  float angle = NAN, rearCmd = 0, frontCmd = 0;            // last step, for the F line
+};
+SoftFall sf;
+
 // Everything we print goes to both USB and the Pi
 class BothPorts : public Print {
 public:
@@ -248,7 +280,7 @@ BothPorts out;
 
 // One line buffer per input port
 struct LineReader {
-  char buf[96];    // longest "s" command is ~50 chars
+  char buf[320];   // longest is "f" (21 numbers, ~240 chars)
   int len = 0;
 };
 LineReader usbIn, piIn;
@@ -763,6 +795,7 @@ void updateImu() {
   float wSpeed[3] = {w[0], w[1], w[2]};   // mahony() changes w
   mahony(a, w, dt);
   computeAngles();
+  sf.newSample = true;
   updateSpeed(a, wSpeed, dt, nowMs);
   // Differentiate the full-precision fused pitch at the 400 Hz IMU rate.
   // This uses the same mounting/zero convention as the transmitted pitch.
@@ -792,6 +825,10 @@ void disarm(const __FlashStringHelper *why) {
   bool wasArmed = armed;
   armed = false;
   for (int i = 0; i < 2; i++) { throttle[i] = 0; throttleTarget[i] = 0; }
+  if (sf.active) {                       // any stop also ends soft fall
+    sf.active = false;
+    out.print(F("# softfall aborted: ")); out.println(why);
+  }
   if (wasArmed) {
     uint32_t offDuty = ((uint32_t)ESC_MIN_US * 65535 + 10000) / 20000;
     for (int i = 0; i < 2; i++) analogWrite(ESC_PINS[i], offDuty);  // motor off now
@@ -835,6 +872,141 @@ void moveSteering(float dtS) {
   writeSteering();
 }
 
+// ---------- Soft fall ----------
+
+// Same limits the "s" command checks: within GIMBAL_LIMIT_DEG of the zero
+// and inside the 500-2500 us pulse range.
+bool gimbalOk(int i, float deg) {
+  return isfinite(deg) && fabsf(deg) <= GIMBAL_LIMIT_DEG &&
+         fabsf(gimbalZero[i] + GIMBAL_DIR[i] * deg) <= ZERO_LIMIT_DEG;
+}
+
+float lineAt(const float ab[2], float angle) { return ab[0] + ab[1] * angle; }
+
+// "f dry imu_zero trigger rear_cut off  rear_a rear_b rear_down_a rear_down_b
+//    front_a front_b front_down_a front_down_b  front% rear% front_ramp rear_ramp
+//    final_front% final_ramp final_delay rear_hold"
+// Thrust is on a clock from this command: the front eases 0 -> front% over
+// front_ramp, then the rear 0 -> rear% over rear_ramp, holds rear_hold, then
+// turns off. final_delay after the rear starts, the front ramps to final_front%
+// over final_ramp. The rear turns off for good once the angle drops below
+// rear_cut after it has started. The first sample below trigger switches both
+// gimbals to their "down" lines for good. At or below off, both motors stop.
+void startSoftFall(char *p) {
+  float v[21];
+  for (int k = 0; k < 21; k++) {
+    char *end;
+    v[k] = strtod(p, &end);
+    if (end == p) { out.println(F("# softfall refused: expected 21 numbers")); return; }
+    if (!isfinite(v[k])) { out.println(F("# softfall refused: non-finite number")); return; }
+    p = end;
+  }
+  const __FlashStringHelper *bad = nullptr;
+  bool dry = v[0] != 0;
+  float trigger = v[2], cut = v[3], off = v[4];
+  float *thr = v + 13;   // front%, rear%, front_ramp, rear_ramp, final%, final_ramp, final_delay, rear_hold
+  if (sf.active) bad = F("already running");
+  else if (!(0 <= off && off < trigger && trigger <= 90 && off < cut && cut <= 90))
+    bad = F("angles must satisfy 0 <= off < trigger <= 90 and off < rear cut <= 90");
+  else if (!(thr[0] >= 0 && thr[0] <= 100 && thr[1] >= 0 && thr[1] <= 100 && thr[4] >= 0 && thr[4] <= 100))
+    bad = F("ESC percentages must be 0-100");
+  else if (!(thr[2] > 0 && thr[2] <= 10 && thr[3] > 0 && thr[3] <= 10 && thr[5] > 0 && thr[5] <= 10))
+    bad = F("ramps must be 0-10 s");
+  else if (!(thr[6] >= 0 && thr[6] <= 10 && thr[7] >= 0 && thr[7] <= 10))
+    bad = F("delay and rear hold must be 0-10 s");
+  else if (!dry && (thr[0] > 0 || thr[1] > 0 || thr[4] > 0) && (!armed || servoOnlyMode))
+    bad = F("ESCs are not armed");
+  else if (imuMode != IMU_RUN || !isfinite(imuPitch) || millis() - imuAccelMs > 250)
+    bad = F("IMU not running");
+  else {
+    // Lines are straight, so checking both ends checks every angle in between.
+    const float lo[4] = {trigger, 0, 0, 0};
+    const int servo[4] = {0, 0, 1, 1};
+    for (int k = 0; k < 4 && !bad; k++) {
+      const float *ab = v + 5 + 2 * k;
+      if (!gimbalOk(servo[k], lineAt(ab, lo[k])) || !gimbalOk(servo[k], lineAt(ab, 90)))
+        bad = F("gimbal line leaves the servo range; check the saved marks");
+    }
+  }
+  if (bad) { out.print(F("# softfall refused: ")); out.println(bad); return; }
+
+  sf.dry = dry;
+  sf.imuZero = v[1];
+  sf.triggerDeg = trigger; sf.rearCutDeg = cut; sf.offDeg = off;
+  for (int i = 0; i < 2; i++) {
+    sf.rearUp[i] = v[5 + i];  sf.rearDown[i] = v[7 + i];
+    sf.frontUp[i] = v[9 + i]; sf.frontDown[i] = v[11 + i];
+  }
+  sf.frontPct = thr[0]; sf.rearPct = thr[1]; sf.frontRampS = thr[2]; sf.rearRampS = thr[3];
+  sf.finalPct = thr[4]; sf.finalRampS = thr[5]; sf.finalDelayS = thr[6]; sf.rearHoldS = thr[7];
+  sf.switched = sf.rearCut = false;
+  sf.angle = NAN; sf.rearCmd = sf.frontCmd = 0;
+  sf.startUs = micros();
+  sf.newSample = true;           // first step on the current sample
+  sf.active = true;
+  lastCommandMs = millis();
+  out.println(dry ? F("# softfall active (dry: ESCs held at 0)") : F("# softfall active"));
+}
+
+// One step per fresh IMU sample (400 Hz).
+void softFallStep() {
+  float angle = sf.imuZero - imuPitch;
+  if (!isfinite(angle) || angle < -10 || angle > 100) {
+    disarm(F("IMU angle outside -10 to 100 deg"));
+    return;
+  }
+  if (angle <= sf.offDeg) {
+    out.print(F("# softfall done: ")); out.print(angle, 1);
+    out.print(F(" deg is at or below ")); out.print(sf.offDeg, 1);
+    out.println(F(" deg, both motors off"));
+    sf.active = false;
+    disarm(F("soft fall finished"));
+    return;
+  }
+  float t = (micros() - sf.startUs) * 1e-6f;
+  float front = sf.frontPct * min(1.0f, t / sf.frontRampS);
+  float rear = sf.rearPct * constrain((t - sf.frontRampS) / sf.rearRampS, 0.0f, 1.0f);
+  if (t >= sf.frontRampS + sf.rearRampS + sf.rearHoldS) rear = 0;   // held long enough
+  if (t > sf.frontRampS && angle < sf.rearCutDeg && !sf.rearCut) {
+    sf.rearCut = true;                                              // tipping: stop pushing out
+    out.println(F("# softfall rear cut"));
+  }
+  if (sf.rearCut) rear = 0;
+  float k = constrain((t - sf.frontRampS - sf.finalDelayS) / sf.finalRampS, 0.0f, 1.0f);
+  front += (sf.finalPct - sf.frontPct) * k;
+  if (!sf.switched && angle < sf.triggerDeg) {
+    sf.switched = true;
+    out.println(F("# softfall switched"));
+  }
+  float c = constrain(angle, 0.0f, 90.0f);
+  float rearDeg = sf.switched ? lineAt(sf.rearDown, c)
+                              : lineAt(sf.rearUp, constrain(angle, sf.triggerDeg, 90.0f));
+  float frontDeg = lineAt(sf.switched ? sf.frontDown : sf.frontUp, c);
+  if (!gimbalOk(0, rearDeg) || !gimbalOk(1, frontDeg)) {     // checked at start; belt and braces
+    disarm(F("gimbal target outside the servo range"));
+    return;
+  }
+  gimbalTarget[0] = rearDeg;
+  gimbalTarget[1] = frontDeg;
+  throttleTarget[0] = sf.dry ? 0 : constrain(rear, 0.0f, MAX_THROTTLE_PCT);
+  throttleTarget[1] = sf.dry ? 0 : constrain(front, 0.0f, MAX_THROTTLE_PCT);
+  steerTarget = 0;                                           // wheels straight, like the Pi did
+  sf.angle = angle; sf.rearCmd = rear; sf.frontCmd = front;
+}
+
+void sendSoftFall() {
+  out.print(F("F,"));
+  out.print((micros() - sf.startUs) / 1000UL); out.print(',');
+  out.print(sf.angle, 2);              out.print(',');
+  out.print(sf.switched ? 1 : 0);      out.print(',');
+  out.print(sf.rearCut ? 1 : 0);       out.print(',');
+  out.print(sf.rearCmd, 2);            out.print(',');
+  out.print(sf.frontCmd, 2);           out.print(',');
+  out.print(gimbalTarget[0], 2);       out.print(',');
+  out.print(gimbalTarget[1], 2);       out.print(',');
+  out.println(sf.dry ? 1 : 0);
+}
+
 // I2C bus check ("b"): list devices on the IMU bus
 int readReg(TwoWire &bus, uint8_t addr, uint8_t reg) {
   bus.beginTransmission(addr);
@@ -871,6 +1043,20 @@ void scanI2C() {
 void handleLine(char *line) {
   while (*line == ' ') line++;
   char c = line[0];
+
+  if (sf.active && c != '\0' && !strchr("xvhpe", c)) {
+    out.println(F("# softfall running: only x, v, h, p and e accepted"));
+    return;
+  }
+  if (c == 'f') {
+    startSoftFall(line + 1);
+    return;
+  }
+  if (c == 'h') {
+    if (sf.active) lastCommandMs = millis();   // keeps soft fall (and the armed ESCs) alive
+    else out.println(F("# h: no soft fall running"));
+    return;
+  }
 
   if (c == 's') {
     char *p = line + 1;
@@ -1013,7 +1199,7 @@ void handleLine(char *line) {
     speedReport = atoi(line + 1) != 0;
     out.println(speedReport ? F("# speed reports on") : F("# speed reports off"));
   } else if (c != '\0') {
-    out.println(F("# unknown command (s a x v z Z i u b e)"));
+    out.println(F("# unknown command (s a x v z Z i u b e f h)"));
   }
 }
 
@@ -1132,9 +1318,19 @@ void loop() {
   moveSteering(dtS);
   updateImu();
 
+  // Soft fall: one step per fresh IMU sample. It needs the heartbeat even
+  // when the ESCs are disarmed (dry run), and a live IMU.
+  if (sf.active) {
+    if (millis() - lastCommandMs > COMMAND_TIMEOUT_MS) disarm(F("no command for 0.5 s"));
+    else if (imuMode != IMU_RUN || millis() - imuAccelMs > 250) disarm(F("IMU stopped"));
+    else if (sf.newSample) softFallStep();
+  }
+  sf.newSample = false;
+
   if (now - lastTelemetryMs >= TELEMETRY_MS) {
     lastTelemetryMs = now;
     sendTelemetry();
     if (speedReport) sendSpeed();
+    if (sf.active) sendSoftFall();
   }
 }

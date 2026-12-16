@@ -191,3 +191,114 @@ def test_soft_fall_rejects_bad_settings_and_wrong_mode():
     backout = WallTracker(750.591, 2087.379, 1365.248, 1536.408, 985.437, -112.4, 88.1, front_mode="backout")
     with pytest.raises(ValueError, match="Start soft-fall"):
         backout.set_softfall(1, 1, 1, 1, 1, 1, 1, 1)
+
+
+def _teensy_step(f, state, angle, t):
+    """Line-for-line Python copy of softFallStep in test_rig/test_rig.ino (after the angle checks)."""
+    (dry, zero, trigger, cut, off, ra, rb, rda, rdb, fa, fb, fda, fdb,
+     front_pct, rear_pct, front_ramp, rear_ramp, final_pct, final_ramp, final_delay, rear_hold) = f
+    front = front_pct * min(1.0, t / front_ramp)
+    rear = rear_pct * min(1.0, max(0.0, (t - front_ramp) / rear_ramp))
+    if t >= front_ramp + rear_ramp + rear_hold:
+        rear = 0.0
+    if t > front_ramp and angle < cut:
+        state["cut"] = True
+    if state["cut"]:
+        rear = 0.0
+    k = min(1.0, max(0.0, (t - front_ramp - final_delay) / final_ramp))
+    front += (final_pct - front_pct) * k
+    if angle < trigger:
+        state["switched"] = True
+    c = min(90.0, max(0.0, angle))
+    if state["switched"]:
+        gimbals = (rda + rdb * c, fda + fdb * c)
+    else:
+        gimbals = (ra + rb * min(90.0, max(trigger, angle)), fa + fb * c)
+    return rear, front, gimbals
+
+
+def test_teensy_soft_fall_line_matches_the_pi_reference_through_a_whole_fall():
+    settings = (30.0, 20.0, 3.0, 2.0, 45.0, 0.5, 0.8, 0.5)
+    reference = _softfall_tracker()
+    reference.set_softfall(*settings)
+    start = reference.softfall_start_s
+    sent = _softfall_tracker()
+    sent.set_softfall(*settings)
+    line = sent.teensy_softfall_command()
+    assert line.startswith(b"f ") and line.endswith(b"\n")
+    assert len(line) < 320                               # the Teensy's line buffer
+    f = [float(v) for v in line.split()[1:]]
+    assert len(f) == 21 and f[0] == 0 and f[1] == 0 and f[2:5] == [85, 88, 10] and f[13:] == list(settings)
+    state = {"cut": False, "switched": False}
+    # On the wall, wobbling around the cut and trigger angles, then falling.
+    path = ([(90.0, i * 0.1) for i in range(40)] + [(89.0, 4.0), (87.5, 4.1), (89.5, 4.2),
+            (86.0, 4.4), (84.5, 4.6), (86.0, 4.7)]
+            + [(84.0 - i, 4.8 + i * 0.02) for i in range(73)])
+    for angle, t in path:
+        rear_ref, front_ref = reference.softfall_pct(angle, start + t)
+        mode = "softfall_down" if reference.softfall_switch_s is not None else "softfall"
+        gimbal_ref = reference.gimbal_fw(min(90.0, max(0.0, angle)), mode)
+        rear, front, gimbals = _teensy_step(f, state, angle, t)
+        assert (rear, front) == pytest.approx((rear_ref, front_ref), abs=1e-9), (angle, t)
+        assert gimbals == pytest.approx(gimbal_ref, abs=1e-4), (angle, t)
+    assert state == {"cut": True, "switched": True}
+
+
+def test_after_handing_soft_fall_to_the_teensy_the_pi_only_sends_heartbeats():
+    t = _softfall_tracker()
+    telemetry = b"T,1,0,0,0,0,1,0,0,0,-89.0,0,0,0,0,1,0\n"
+    assert t.command_for_telemetry(telemetry).startswith(b"s ")
+    with pytest.raises(ValueError, match="Set the soft fall"):
+        t.teensy_softfall_command()
+    t.set_softfall(0, 0, 3, 2, 0, 1, 1, 0.5)
+    assert t.teensy_softfall_command(dry=True).split()[1] == b"1.000000"
+    assert t.command_for_telemetry(telemetry) == b"h\n"
+    with pytest.raises(ValueError, match="IMU"):
+        t.command_for_telemetry(b"T,1,0,0,0,0,1,0,0,0,nan,0,0,0,0,1,0\n")
+
+
+def _bridge_with_softfall():
+    import importlib.util
+    import pathlib
+    import queue
+    import sys
+    import threading
+    here = pathlib.Path(__file__).parents[2] / "pi_bridge"
+    sys.path.insert(0, str(here))                 # pi_bridge.py imports wall_tracker directly
+    spec = importlib.util.spec_from_file_location("pi_bridge_script", here / "pi_bridge.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    bridge = module.Bridge.__new__(module.Bridge)   # no UART or socket
+    bridge.lock, bridge.uart_lock = threading.Lock(), threading.Lock()
+    bridge.out_q, bridge.client = queue.Queue(), object()
+    bridge.uart_writes = []
+    bridge.write_uart = bridge.uart_writes.append
+    tracker = _softfall_tracker()
+    tracker.set_softfall(0, 0, 3, 2, 0, 1, 1, 0.5)
+    tracker.teensy_softfall_command()
+    bridge.wall_tracker = tracker
+    return bridge
+
+
+def _sent(bridge):
+    out = []
+    while not bridge.out_q.empty():
+        out.append(bridge.out_q.get_nowait())
+    return out
+
+
+def test_bridge_relays_teensy_soft_fall_reports_and_stops_when_it_ends():
+    b = _bridge_with_softfall()
+    b.softfall_message("# softfall active (dry: ESCs held at 0)")
+    b.softfall_message("# softfall switched")
+    assert _sent(b) == [b"# pi: softfall active\n", b"# pi: softfall switched\n"]
+    b.softfall_message("# softfall done: 9.9 deg is at or below 10.0 deg, both motors off")
+    assert b.wall_tracker is None and b.uart_writes == [b"x\n"]
+    assert _sent(b) == [b"# pi: wall tracking stopped: soft fall finished: 9.9 deg is at or below "
+                        b"10.0 deg, both motors off\n"]
+    for report, reason in (("# softfall aborted: no command for 0.5 s", b"Teensy soft fall aborted: no command"),
+                           ("# softfall refused: ESCs are not armed", b"Teensy soft fall refused: ESCs"),
+                           ("# unknown command (s a x v z Z i u b e)", b"Teensy firmware has no soft fall")):
+        b = _bridge_with_softfall()
+        b.softfall_message(report)
+        assert b.wall_tracker is None and reason in _sent(b)[0]

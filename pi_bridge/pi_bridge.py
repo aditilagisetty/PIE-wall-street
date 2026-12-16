@@ -144,17 +144,36 @@ class Bridge:
                             raise ValueError("client heartbeat or IMU stale")
                         if not self.latest_armed and (tracker.rear_pct > 0 or tracker.front_pct > 0):
                             raise ValueError("Teensy ESC arm lost")
-                        was_switched = tracker.softfall_switch_s is not None
                         self.write_uart(tracker.command_for_telemetry(line))
-                        if tracker.softfall_switch_s is not None and not was_switched:
-                            self.to_client(b"# pi: softfall switched\n")
-                            print("soft fall: below trigger angle, gimbals switched", flush=True)
                     except (ValueError, OSError) as error:
                         self.stop_wall(str(error))
+            elif line.startswith(b"# softfall") or line.startswith(b"# unknown command"):
+                self.softfall_message(line.decode("ascii", "replace").strip())
             with self.lock:
                 c = self.client
             if c is not None:
                 self.to_client(line)   # never waits on the laptop
+
+    def softfall_message(self, text):
+        """The Teensy runs soft fall; turn its reports into the laptop's "# pi:" messages."""
+        with self.lock:
+            tracker = self.wall_tracker
+        if tracker is None or not tracker.softfall_on_teensy:
+            return
+        if text.startswith("# softfall active"):
+            self.to_client(b"# pi: softfall active\n")
+            print(f"soft fall running on the Teensy{' (dry)' if 'dry' in text else ''}", flush=True)
+        elif text.startswith("# softfall switched"):
+            self.to_client(b"# pi: softfall switched\n")
+            print("soft fall: below trigger angle, gimbals switched", flush=True)
+        elif text.startswith("# softfall rear cut"):
+            print("soft fall: tipping, rear cut", flush=True)
+        elif text.startswith("# softfall done:"):
+            self.stop_wall("soft fall finished: " + text.split(":", 1)[1].strip())
+        elif text.startswith(("# softfall aborted:", "# softfall refused:")):
+            self.stop_wall("Teensy soft fall " + text[len("# softfall "):])
+        elif text.startswith("# unknown command"):
+            self.stop_wall("Teensy firmware has no soft fall (f); flash the updated test_rig.ino")
 
     def drop(self, c, why):
         with self.lock:
@@ -250,8 +269,11 @@ class Bridge:
                     if not self.latest_armed and any(values[i] != 0 for i in (0, 1, 4)):
                         raise ValueError("ESCs are not armed")
                     self.wall_tracker.set_softfall(*values)
-                self.to_client(b"# pi: softfall active\n")
-                print("soft fall started", flush=True)
+                    command = self.wall_tracker.teensy_softfall_command()
+                # The Teensy runs it from here; it answers "# softfall active",
+                # which softfall_message passes on to the laptop.
+                self.write_uart(command)
+                print("soft fall sent to the Teensy", flush=True)
             except ValueError as error:
                 self.stop_wall(str(error))
         elif parts == ["!wall", "heartbeat"]:

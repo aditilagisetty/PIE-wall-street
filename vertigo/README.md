@@ -65,14 +65,21 @@ warns when the rear is at its PWM limit. These degree offsets use the
 firmware's nominal 0.150° per microsecond; verify physical clearance before
 moving the servos.
 **Soft fall (reverse flip)** is the flip-up in reverse, started early and with
-lower thrust so the robot comes off the wall gently. It runs on the Pi after the
-usual arm confirmation and three-second hold. On the wall the front is at
+lower thrust so the robot comes off the wall gently. It runs on the Teensy, on
+every IMU sample (400 Hz), after the usual arm confirmation and three-second
+hold. The Pi turns the dashboard's start into one `f` line with the gimbal
+paths worked out from the saved marks, then only answers each telemetry line
+with an `h` heartbeat; without it the Teensy stops after 0.5 s. While it runs the
+Teensy also sends `F` lines (angle, switch and cut flags, scheduled thrust,
+gimbal targets). The rules must match `softfall_pct` in
+`pi_bridge/wall_tracker.py`, which the tests use as the reference, so update the
+firmware's `softFallStep` with it. On the wall the front is at
 wall-facing + 65° CCW and ramps to 8 N over 3 s, then the rear (wall-facing + 180°, pulling away)
 ramps to 6 N over 2 s, holds it 0.5 s, then turns off; 0.8 s into the rear's ramp the front ramps to 20 N over
 0.5 s. As soon as the chassis tips below 88° after
 the rear starts, the rear is cut for good so it stops pushing the robot outward. Separately, the first IMU sample with the chassis below
 85° switches both gimbals: the rear turns to face the wall and the front turns to
-wall-facing + 55° CCW. At or below 10° the Pi stops both motors and ends the run; STOP/Esc ends it earlier. **Soft fall dry
+wall-facing + 55° CCW. At or below 10° the Teensy stops both motors and ends the run; STOP/Esc ends it earlier. **Soft fall dry
 run (no thrust)** does the same with the ESCs disarmed and all thrusts at 0. Logs
 go to `vertigo/logs/softfall_*.csv`.
 
