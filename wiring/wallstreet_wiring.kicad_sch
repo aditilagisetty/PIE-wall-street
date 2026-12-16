@@ -6,8 +6,8 @@
 	(paper "A3")
 	(title_block
 		(title "Wall Street - Wiring (Teensy 4.0 + Pi Zero 2 W)")
-		(date "2026-11-23")
-		(rev "F")
+		(date "2026-12-16")
+		(rev "G")
 		(comment 1 "Power: 6S LiPo, 1x AOICRIE LM2596 buck at 5.1 V (Teensy, Pi, servos)")
 		(comment 2 "Control: laptop -> SSH tunnel over Wi-Fi -> Pi Zero 2 W -> UART -> Teensy 4.0")
 		(comment 3 "Firmware: test_rig.ino (Teensy 4.0), pi_bridge.py (Pi)")
@@ -3712,6 +3712,176 @@
 			)
 		)
 	)
+	(symbol
+		(lib_id "Motor:Motor_Servo")
+		(at 190.5 165.1 0)
+		(mirror y)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "d3d9db6a-6fda-4f06-b9a4-b6eb3474cb15")
+		(property "Reference" "SV3"
+			(at 180.34 160.02 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "Steering, left wheel"
+			(at 198.12 171.45 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(property "Footprint" ""
+			(at 190.5 169.93 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "https://www.gobilda.com/2000-series-dual-mode-servo-25-2/"
+			(at 190.5 169.93 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "132a965d-1eb1-4800-95c6-0cf2d07de563")
+		)
+		(pin "2"
+			(uuid "59727a8c-515a-4301-9311-64cd4ea61e20")
+		)
+		(pin "3"
+			(uuid "69b74631-943e-4662-a6a4-6de4795dd3e4")
+		)
+		(instances
+			(project "wallstreet_wiring"
+				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
+					(reference "SV3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 200.66 167.64 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "508e060a-8f5c-43e3-8aaf-c16f03542aa5")
+		(property "Reference" "#PWR021"
+			(at 200.66 173.99 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "GND"
+			(at 200.66 171.45 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 200.66 167.64 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 200.66 167.64 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "50ac4e7a-8c70-4fd2-ae1e-8932a5d91847")
+		)
+		(instances
+			(project "wallstreet_wiring"
+				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
+					(reference "#PWR021")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(label "STEER1_SIG"
+		(at 215.9 162.56 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "0cda81ab-1237-464e-a272-7eeb1cbe9269")
+	)
+	(wire
+		(pts
+			(xy 279.4 104.14) (xy 271.78 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "66a8f9be-2fde-4e87-a40f-5cfff835b8ce")
+	)
+	(label "SERVO2_SIG"
+		(at 271.78 104.14 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "4566f1c4-5e09-4b01-b2d8-ffb2029b697d")
+	)
+	(wire
+		(pts
+			(xy 279.4 106.68) (xy 271.78 106.68)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "05042ee1-8c9f-40b2-8384-da1509db3851")
+	)
+	(label "SERVO1_SIG"
+		(at 271.78 106.68 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "2dc69c71-97da-4ce8-9eef-2c3605932b80")
+	)
 	(wire
 		(pts
 			(xy 279.4 114.3) (xy 271.78 114.3)
@@ -3720,9 +3890,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "324664d0-4856-4172-89a2-53f4e142d977")
+		(uuid "cb60ed31-35cd-487c-9f15-268025e912de")
 	)
-	(label "SERVO1_SIG"
+	(label "STEER1_SIG"
 		(at 271.78 114.3 180)
 		(effects
 			(font
@@ -3730,7 +3900,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "b7396eed-fea6-4dea-b731-039dbfdcaf2a")
+		(uuid "4394ef2f-4ffc-4741-abfe-94bc7b59c855")
 	)
 	(wire
 		(pts
@@ -3740,9 +3910,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "16fa539f-fdae-426f-aa91-6586c4bbf54c")
+		(uuid "ebb3f2c8-297a-4db9-96f2-8d646580246e")
 	)
-	(label "SERVO2_SIG"
+	(label "STEER2_SIG"
 		(at 271.78 116.84 180)
 		(effects
 			(font
@@ -3750,7 +3920,317 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "bd6a027a-8323-4295-ab77-244bdc969f89")
+		(uuid "b3e4faf5-9959-4a5d-8f6e-b69f12af5f23")
+	)
+	(wire
+		(pts
+			(xy 279.4 132.08) (xy 271.78 132.08)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3c10e444-172f-46ad-8c0f-14826543da11")
+	)
+	(label "ESC2_SIG"
+		(at 271.78 132.08 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "0085212d-bbab-43d9-b8b5-922eac90f9ac")
+	)
+	(wire
+		(pts
+			(xy 279.4 134.62) (xy 271.78 134.62)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "bc1b5c57-fc09-4180-bbbe-b525dae58a8e")
+	)
+	(label "ESC1_SIG"
+		(at 271.78 134.62 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "89d3a206-fdaa-4576-af38-fc70b4bb75df")
+	)
+	(no_connect
+		(at 279.4 109.22)
+		(uuid "1987e88d-4c8e-447f-9c34-970a63066ccc")
+	)
+	(no_connect
+		(at 279.4 111.76)
+		(uuid "fda1f755-ae45-47da-af05-0c9d2c6408e7")
+	)
+	(no_connect
+		(at 279.4 119.38)
+		(uuid "42593f8b-6440-4040-bc3c-f91686f6c915")
+	)
+	(no_connect
+		(at 279.4 127)
+		(uuid "f500e443-0475-407a-838f-fdeb40e18cec")
+	)
+	(wire
+		(pts
+			(xy 167.64 109.22) (xy 175.26 109.22)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ad7efb1f-4023-4291-a5a6-6de1f5efc523")
+	)
+	(label "ESC1_SIG"
+		(at 175.26 109.22 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "8d1026d8-a66e-49c5-adc1-d51917caffa0")
+	)
+	(wire
+		(pts
+			(xy 83.82 111.76) (xy 91.44 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "332ef841-602b-4c98-83e0-7ae51872f55b")
+	)
+	(label "ESC2_SIG"
+		(at 91.44 111.76 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "2f5e1e70-e142-4932-8861-9242da5760ef")
+	)
+	(wire
+		(pts
+			(xy 198.12 165.1)
+			(xy 200.66 165.1)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6432ce2d-0d4b-44a3-b221-5093240f8aa3")
+	)
+	(label "+5V"
+		(at 200.66 165.1 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "2dab26df-5179-4a6a-a946-075be279ea22")
+	)
+	(wire
+		(pts
+			(xy 198.12 167.64)
+			(xy 200.66 167.64)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "15ba0583-15ea-4681-89d4-31c5600239ae")
+	)
+	(wire
+		(pts
+			(xy 215.9 162.56) (xy 198.12 162.56)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "eba073b1-0fce-4093-928b-e46bcdfb39fd")
+	)
+	(symbol
+		(lib_id "Motor:Motor_Servo")
+		(at 190.5 180.34 0)
+		(mirror y)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "9deb3432-6cb1-4aff-8cfe-ce70ef7df4a9")
+		(property "Reference" "SV4"
+			(at 180.34 175.26 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "Steering, right wheel"
+			(at 198.12 186.69 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(property "Footprint" ""
+			(at 190.5 185.17 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "https://www.gobilda.com/2000-series-dual-mode-servo-25-2/"
+			(at 190.5 185.17 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "28787f55-55c2-40da-93ad-ad485b09ee21")
+		)
+		(pin "2"
+			(uuid "9b89c613-6454-45fc-a7e8-b180982a9d88")
+		)
+		(pin "3"
+			(uuid "ff79cc7d-1a60-4deb-89fa-3f47c8e26b83")
+		)
+		(instances
+			(project "wallstreet_wiring"
+				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
+					(reference "SV4")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 200.66 182.88 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "2f9db9c3-28f0-4997-9b07-e0be3dca4000")
+		(property "Reference" "#PWR022"
+			(at 200.66 189.23 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "GND"
+			(at 200.66 186.69 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 200.66 182.88 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 200.66 182.88 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "1d42eb70-8c19-4ccf-b91d-cb416c057419")
+		)
+		(instances
+			(project "wallstreet_wiring"
+				(path "/738b1610-adf9-4978-a457-9b4cf5cbf3b2"
+					(reference "#PWR022")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(label "STEER2_SIG"
+		(at 215.9 177.8 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "43baaaaf-f165-484d-abc5-ca97b84949b1")
+	)
+	(wire
+		(pts
+			(xy 198.12 180.34)
+			(xy 200.66 180.34)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a3d9db39-6abd-400a-9161-a847ebf6fbd9")
+	)
+	(label "+5V"
+		(at 200.66 180.34 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "a147d834-0795-4fd3-9988-fe35eeedc289")
+	)
+	(wire
+		(pts
+			(xy 198.12 182.88)
+			(xy 200.66 182.88)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7034834c-5d8c-4a53-8603-b01f19a0c50b")
+	)
+	(wire
+		(pts
+			(xy 215.9 177.8) (xy 198.12 177.8)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9255275d-4286-431d-85e2-7b5026bbfbc6")
 	)
 	(no_connect
 		(at 304.8 111.76)
@@ -3957,7 +4437,7 @@
 				(justify left bottom)
 			)
 		)
-		(property "Value" "80A ESC"
+		(property "Value" "80A ESC, front"
 			(at 99.06 52.07 0)
 			(effects
 				(font
@@ -4297,7 +4777,7 @@
 				(justify left bottom)
 			)
 		)
-		(property "Value" "80A ESC"
+		(property "Value" "80A ESC, rear"
 			(at 182.88 52.07 0)
 			(effects
 				(font
@@ -4814,7 +5294,7 @@
 		)
 		(uuid "ec4d8df0-6a52-473c-aa0a-dfb26624b8d0")
 	)
-	(text "U3: AOICRIE LM2596 buck. The only 5 V supply: Teensy, Pi and both servos. It has its own caps on the board."
+	(text "U3: AOICRIE LM2596 buck. The only 5 V supply: Teensy, Pi and all 4 servos. It has its own caps on the board."
 		(exclude_from_sim no)
 		(at 96.52 121.92 0)
 		(effects
@@ -5006,22 +5486,6 @@
 		(uuid "aa4edac2-1573-404d-85e8-ba140a796c2b")
 	)
 	(no_connect
-		(at 279.4 104.14)
-		(uuid "d305d95f-a993-4334-bd95-67e2d55da9cf")
-	)
-	(no_connect
-		(at 279.4 106.68)
-		(uuid "e7846071-2f8d-422a-b09f-d9be22471d61")
-	)
-	(no_connect
-		(at 279.4 132.08)
-		(uuid "0ce70921-105b-4ec3-b5cd-57a4efd30bf3")
-	)
-	(no_connect
-		(at 279.4 134.62)
-		(uuid "b326a6ec-a325-49fd-bff5-8c9d3d3a249c")
-	)
-	(no_connect
 		(at 304.8 99.06)
 		(uuid "99a96fab-83bc-4a48-8b5a-3006fff681d8")
 	)
@@ -5180,17 +5644,6 @@
 	)
 	(wire
 		(pts
-			(xy 167.64 109.22)
-			(xy 279.4 109.22)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ce43dd9b-2187-4b02-a66f-51aa237bd322")
-	)
-	(wire
-		(pts
 			(xy 83.82 76.2)
 			(xy 83.82 111.76)
 		)
@@ -5199,17 +5652,6 @@
 			(type default)
 		)
 		(uuid "7b75aba7-c621-41bd-a9da-a378524f5d93")
-	)
-	(wire
-		(pts
-			(xy 83.82 111.76)
-			(xy 279.4 111.76)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3ec2df2f-6122-43ef-9649-e98f90bb3f72")
 	)
 	(label "ESC1_SIG"
 		(at 167.64 99.06 90)
@@ -5260,7 +5702,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "Gimbal 1 (goBILDA 25-2)"
+		(property "Value" "Gimbal 1, rear (goBILDA 25-2)"
 			(at 198.12 140.97 0)
 			(effects
 				(font
@@ -5422,7 +5864,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "Gimbal 2 (goBILDA 25-2)"
+		(property "Value" "Gimbal 2, front (goBILDA 25-2)"
 			(at 198.12 156.21 0)
 			(effects
 				(font
@@ -6314,7 +6756,7 @@
 		)
 		(uuid "e8354d63-09d0-41af-a549-3a456df2bed1")
 	)
-	(text "Firmware: test_rig/test_rig.ino on the Teensy.\nLaptop runs rig_control.py through an SSH tunnel to the Pi (test_rig/run_control.sh;\npi_bridge.py listens on the Pi's localhost only), or a USB cable straight to the Teensy. Pi talks to the Teensy over\nUART (Serial2 on Teensy 7 / 8, 115200 baud, 3.3 V both sides)."
+	(text "Firmware: test_rig/test_rig.ino on the Teensy.\nLaptop runs rig_control.py through an SSH tunnel to the Pi (test_rig/run_control.sh;\npi_bridge.py listens on the Pi's localhost only). The Pi talks to the Teensy over\nUART (Serial2 on Teensy 7 / 8, 115200 baud, 3.3 V both sides)."
 		(exclude_from_sim no)
 		(at 330.2 40.64 0)
 		(effects
@@ -6336,7 +6778,7 @@
 		)
 		(uuid "9b7063aa-710b-48b0-90f5-a249246242c1")
 	)
-	(text "IMU1 is alone on I2C bus 1 (Teensy 17 SDA1 / 16 SCL1, 400 kHz).\nBus 0 (Teensy 18 / 19) is unused: no servo driver. SV1 / SV2 signals go straight to Teensy 4 / 5.\nNo IR sensors: Teensy 20 and 21 are free."
+	(text "IMU1 is alone on I2C bus 1 (Teensy 17 SDA1 / 16 SCL1, 400 kHz).\nBus 0 (Teensy 18 / 19) is unused: no servo driver.\nServo signals go straight to the Teensy: SV1 / SV2 -> 1 / 0, SV3 / SV4 -> 4 / 5.\nNo IR sensors: Teensy 20 and 21 are free."
 		(exclude_from_sim no)
 		(at 330.2 124.46 0)
 		(effects
@@ -6359,7 +6801,7 @@
 		)
 		(uuid "44b71f89-ee14-42b7-bd89-b492c7ffc09d")
 	)
-	(text "1. Kill switch S1 must be DC rated for 48 V (pack is 25.2 V full) and 30 A or more.\n2. U3 is an AOICRIE LM2596 adjustable buck module (IN- and OUT- are the same GND).\n   Set its pot with a meter to 5.1 V BEFORE connecting anything.\n3. U3 powers the Teensy, Pi and both servos. Servos never get power through the Teensy:\n   only their signal wire goes to it (common GND). Run two separate + wires from U3 OUT+:\n   one to Teensy VIN / Pi, one spliced to the SV1 and SV2 red wires.\n   Limit is ~3 A total. If the Pi / Teensy reset or U3 gets hot when servos strain,\n   add a 2nd LM2596 just for the servos.\n4. Teensy 4.0 pins are 3.3 V only. Never connect a 5 V signal to a Teensy pin.\n5. The IMU runs from the Teensy 3.3V pin, so its I2C bus stays at 3.3 V.\n6. If the Teensy USB is plugged in while VIN is powered, cut the VIN-VUSB pad.\n7. ESC red BEC wires (BEC_5V) stay unconnected and taped off.\n   ESC signal pins 2 / 3 send no pulses until ARM, so the ESCs stay silent at power-up.\n8. All grounds are common (every GND symbol is the same net).\n9. Optional: 60 A fuse in the + wire right after the battery.\n10. No extra capacitors: the U3 buck module already has its own input and output caps on the board.\n    If servos twitch or the Pi resets when they move, add a 1000 uF 10 V cap across the servo +5V / GND.\n11. VBAT and GND split with plain wire splices (solder + heat shrink), no splitter connector.\n    S1 OUT -> ESC1, ESC2 and U3 IN+; battery - -> ESC1, ESC2 and U3 IN- the same way.\n    The battery and ESC legs carry the motors' current: 10-12 AWG. The U3 leg can be 18-20 AWG.\n12. Servos: only SV1 / SV2 (outer gimbal axis), no servo driver. Signal (yellow / orange) straight to the Teensy:\n    SV1 = gimbal 1 -> Teensy 4, SV2 = gimbal 2 -> Teensy 5. Red to U3 +5V, brown / black to GND.\n    The Teensy's 3.3 V pulses drive standard servos fine. Teensy pins 6, 9-15, 18-23 are free.\n13. No perfboard: every wire goes straight to the Teensy pin. One I2C bus: Teensy 17 SDA1 / 16 SCL1 to IMU1,\n    400 kHz. If the IMU isn't found, add 4.7k from SDA1 and SCL1 to 3V3."
+	(text "1. Kill switch S1 must be DC rated for 48 V (pack is 25.2 V full) and 30 A or more.\n2. U3 is an AOICRIE LM2596 adjustable buck module (IN- and OUT- are the same GND).\n   Set its pot with a meter to 5.1 V BEFORE connecting anything.\n3. U3 powers the Teensy, Pi and all 4 servos. Servos never get power through the Teensy:\n   only their signal wire goes to it (common GND). Run two separate + wires from U3 OUT+:\n   one to Teensy VIN / Pi, one spliced to the SV1-SV4 red wires.\n   Limit is ~3 A total, and 4 servos can pass that when they strain. If the Pi / Teensy reset or U3 gets hot,\n   add a 2nd LM2596 just for the servos.\n4. Teensy 4.0 pins are 3.3 V only. Never connect a 5 V signal to a Teensy pin.\n5. The IMU runs from the Teensy 3.3V pin, so its I2C bus stays at 3.3 V.\n6. If the Teensy USB is plugged in while VIN is powered, cut the VIN-VUSB pad.\n7. ESC red BEC wires (BEC_5V) stay unconnected and taped off.\n   ESC signal pins 12 / 11 send no pulses until ARM, so the ESCs stay silent at power-up.\n8. All grounds are common (every GND symbol is the same net).\n9. Optional: 60 A fuse in the + wire right after the battery.\n10. No extra capacitors: the U3 buck module already has its own input and output caps on the board.\n    If servos twitch or the Pi resets when they move, add a 1000 uF 10 V cap across the servo +5V / GND.\n11. VBAT and GND split with plain wire splices (solder + heat shrink), no splitter connector.\n    S1 OUT -> ESC1, ESC2 and U3 IN+; battery - -> ESC1, ESC2 and U3 IN- the same way.\n    The battery and ESC legs carry the motors' current: 10-12 AWG. The U3 leg can be 18-20 AWG.\n12. Servos: 4, no servo driver. Signal (yellow / orange) straight to the Teensy:\n    SV1 = rear gimbal -> Teensy 1, SV2 = front gimbal -> Teensy 0 (outer gimbal axis).\n    SV3 = left steering -> Teensy 4, SV4 = right steering -> Teensy 5 (driven by the rc-controller firmware only).\n    Red to U3 +5V, brown / black to GND. The Teensy's 3.3 V pulses drive standard servos fine.\n    Teensy pins 2, 3, 6, 9, 10, 13-15, 18-23 are free.\n13. No perfboard: every wire goes straight to the Teensy pin. One I2C bus: Teensy 17 SDA1 / 16 SCL1 to IMU1,\n    400 kHz. If the IMU isn't found, add 4.7k from SDA1 and SCL1 to 3V3."
 		(exclude_from_sim no)
 		(at 20.32 220.98 0)
 		(effects
@@ -6382,7 +6824,7 @@
 		)
 		(uuid "9f66d4ca-1698-4598-96c4-f3f203dfda33")
 	)
-	(text "W1\nW2\nW3\nW4\nW5\nW6\nW7\nW8\nW9\nW10\nW11\nW12\nW13\nW14\nW15\nW16"
+	(text "W1\nW2\nW3\nW4\nW5\nW6\nW7\nW8\nW9\nW10\nW11\nW12\nW13\nW14\nW15\nW16\nW17\nW18"
 		(exclude_from_sim no)
 		(at 297.18 208.28 0)
 		(effects
@@ -6393,7 +6835,7 @@
 		)
 		(uuid "a104ad50-169f-4069-a124-773d4596b7b7")
 	)
-	(text "BATT_RAW\nVBAT\nGND\nM1_A/B/C\nM2_A/B/C\nESC1_SIG\nESC2_SIG\n+5V (Teensy, Pi)\n+5V (servos)\nSERVO1_SIG\nSERVO2_SIG\nUART_TX2\nUART_RX2\n+3V3\nI2C1_SDA\nI2C1_SCL"
+	(text "BATT_RAW\nVBAT\nGND\nM1_A/B/C\nM2_A/B/C\nESC1_SIG\nESC2_SIG\n+5V (Teensy, Pi)\n+5V (servos)\nSERVO1_SIG\nSERVO2_SIG\nUART_TX2\nUART_RX2\n+3V3\nI2C1_SDA\nI2C1_SCL\nSTEER1_SIG\nSTEER2_SIG"
 		(exclude_from_sim no)
 		(at 305.18 208.28 0)
 		(effects
@@ -6404,7 +6846,7 @@
 		)
 		(uuid "f074b945-4aa9-4f15-a22a-ab93a0e1ea54")
 	)
-	(text "BT1 + to S1\nS1 to ESC1, ESC2, U3 (wire splice)\nBT1 - to everything\nESC1 to motor 1\nESC2 to motor 2\nESC1 signal to Teensy 2\nESC2 signal to Teensy 3\nU3 OUT+ to Teensy VIN, Pi pin 2\nU3 OUT+ to SV1, SV2 red (own wire)\nTeensy 4 to SV1 signal\nTeensy 5 to SV2 signal\nTeensy 8 (TX2) to Pi pin 10 (RXD)\nPi pin 8 (TXD) to Teensy 7 (RX2)\nTeensy 3.3V to IMU VCC\nTeensy 17 (SDA1) to IMU SDA\nTeensy 16 (SCL1) to IMU SCL"
+	(text "BT1 + to S1\nS1 to ESC1, ESC2, U3 (wire splice)\nBT1 - to everything\nESC1 to motor 1\nESC2 to motor 2\nESC1 (rear) signal to Teensy 12\nESC2 (front) signal to Teensy 11\nU3 OUT+ to Teensy VIN, Pi pin 2\nU3 OUT+ to SV1-SV4 red (own wire)\nTeensy 1 to SV1 signal (rear gimbal)\nTeensy 0 to SV2 signal (front gimbal)\nTeensy 8 (TX2) to Pi pin 10 (RXD)\nPi pin 8 (TXD) to Teensy 7 (RX2)\nTeensy 3.3V to IMU VCC\nTeensy 17 (SDA1) to IMU SDA\nTeensy 16 (SCL1) to IMU SCL\nTeensy 4 to SV3 signal (left steering)\nTeensy 5 to SV4 signal (right steering)"
 		(exclude_from_sim no)
 		(at 327.18 208.28 0)
 		(effects
@@ -6449,14 +6891,6 @@
 			(type default)
 		)
 		(uuid "75751753-9a10-469c-9a5d-8776c2b16c7c")
-	)
-	(no_connect
-		(at 279.4 119.38)
-		(uuid "8f0c4986-3e9e-465b-ab01-7d580f5d326d")
-	)
-	(no_connect
-		(at 279.4 127)
-		(uuid "0072048f-f1f7-4768-bbb7-d019f8b5c311")
 	)
 	(wire
 		(pts
