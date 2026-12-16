@@ -144,7 +144,11 @@ class Bridge:
                             raise ValueError("client heartbeat or IMU stale")
                         if not self.latest_armed and (tracker.rear_pct > 0 or tracker.front_pct > 0):
                             raise ValueError("Teensy ESC arm lost")
+                        was_switched = tracker.softfall_switch_s is not None
                         self.write_uart(tracker.command_for_telemetry(line))
+                        if tracker.softfall_switch_s is not None and not was_switched:
+                            self.to_client(b"# pi: softfall switched\n")
+                            print("soft fall: below trigger angle, gimbals switched", flush=True)
                     except (ValueError, OSError) as error:
                         self.stop_wall(str(error))
             with self.lock:
@@ -231,6 +235,23 @@ class Bridge:
                                                 [float(v) for v in parts[4:]])
                 self.to_client(b"# pi: pflip active\n")
                 print("P flip-up started", flush=True)
+            except ValueError as error:
+                self.stop_wall(str(error))
+        elif parts[:2] == ["!wall", "softfall"]:
+            try:
+                if len(parts) != 10:
+                    raise ValueError("expected front %, rear %, front ramp, rear ramp, final front %, "
+                                     "final ramp, final delay, rear hold")
+                with self.lock:
+                    if self.wall_tracker is None:
+                        raise ValueError("wall tracking is not active")
+                    values = [float(v) for v in parts[2:10]]
+                    # Dry run (all thrusts 0) is allowed disarmed: servos only.
+                    if not self.latest_armed and any(values[i] != 0 for i in (0, 1, 4)):
+                        raise ValueError("ESCs are not armed")
+                    self.wall_tracker.set_softfall(*values)
+                self.to_client(b"# pi: softfall active\n")
+                print("soft fall started", flush=True)
             except ValueError as error:
                 self.stop_wall(str(error))
         elif parts == ["!wall", "heartbeat"]:

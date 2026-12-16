@@ -60,6 +60,30 @@ def test_front_staged_uses_measured_down_pose_not_extrapolation():
     assert marks.track_pulses(0, "both_wall")[1] == pytest.approx(1500)
 
 
+def test_auto_p_flip_local_preview_uses_45_degree_transition():
+    marks = WallZeros(1970, 2094, 2495, 1500, 906, True)
+    assert marks.track_pulses(0, "staged_45")[1] == pytest.approx(906)
+    assert marks.track_pulses(30, "staged_45")[1] == pytest.approx(1500)
+    assert marks.track_pulses(45, "staged_45")[1] == pytest.approx(1797)
+    assert marks.track_pulses(45, "staged_45") == marks.track_pulses(45, "both_wall")
+    assert marks.track_pulses(30, "staged_45") != marks.track_pulses(30, "staged")
+
+
+def test_wall_backout_preview_matches_pi_tracker_and_rear_goes_to_2400_at_ground():
+    marks = WallZeros(750.591, 2087.379, 1365.248, None, 985.437)
+    rear_90, front_90 = marks.track_pulses(90, "backout")
+    rear_39, front_39 = marks.track_pulses(39, "backout")
+    rear_0, front_0 = marks.track_pulses(0, "backout")
+    assert rear_90 == pytest.approx(750.591 + 180 / .150)
+    assert rear_90 < rear_39 < rear_0
+    assert rear_0 == pytest.approx(2400)
+    per_deg = (marks.front_down_us - marks.front_zero_us) / 180
+    wall_39 = marks.track_pulses(39, "both_wall")[1]
+    assert front_90 == pytest.approx(marks.front_zero_us + 70 * per_deg)   # wall-facing + 70° CCW
+    assert front_39 == pytest.approx(wall_39 + 70 * per_deg)
+    assert front_0 == pytest.approx(marks.track_pulses(0, "both_wall")[1] + 70 * per_deg)  # wall + 70° CCW
+
+
 def test_raw_pulse_to_existing_teensy_command_has_no_extra_reversal():
     for pulse, fw_zero, direction in ((1300, -119.1, 1), (1700, 86.9, -1)):
         command = firmware_command_for_pulse(pulse, fw_zero, direction)

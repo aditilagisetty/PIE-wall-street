@@ -234,6 +234,7 @@ class PiLink:
         self.wall_tracking_confirmed = False
         self.wall_tracking_error = ""
         self.pflip_confirmed = False
+        self.softfall_confirmed = self.softfall_switched = False
         self.errors = queue.Queue(maxsize=20)
         self.closed = True
 
@@ -319,6 +320,10 @@ class PiLink:
                             pass
                     if line.startswith("# pi: pflip active"):
                         self.pflip_confirmed = True
+                    if line.startswith("# pi: softfall active"):
+                        self.softfall_confirmed = True
+                    if line.startswith("# pi: softfall switched"):
+                        self.softfall_switched = True
                     if line.startswith("# pi: wall tracking active"):
                         self.wall_tracking_confirmed = True
                         self.wall_tracking_error = ""
@@ -373,7 +378,7 @@ class PiLink:
                   rear_fw_zero, front_fw_zero, imu_zero_raw_deg)
         if not all(math.isfinite(v) for v in values):
             raise HardwareError("Invalid wall-tracking calibration")
-        if front_mode not in ("staged", "both_wall"):
+        if front_mode not in ("staged", "staged_45", "both_wall", "backout", "softfall"):
             raise HardwareError("Unknown front-servo mode")
         self._send("!wall start " + " ".join(f"{v:.8f}" for v in values) + " " + front_mode)
         deadline = time.monotonic() + .7
@@ -384,6 +389,22 @@ class PiLink:
                 raise HardwareError(self.wall_tracking_error)
             time.sleep(.01)
         raise HardwareError("Pi did not confirm wall tracking; update Pi bridge")
+
+    def start_softfall(self, front_pct, rear_pct, front_ramp_s, rear_ramp_s, final_front_pct, final_ramp_s,
+                       final_delay_s, rear_hold_s):
+        """Hand the soft-fall (reverse flip-up) sequence to the Pi."""
+        if not self.wall_tracking_confirmed:
+            raise HardwareError("Pi wall tracking is not active")
+        values = (front_pct, rear_pct, front_ramp_s, rear_ramp_s, final_front_pct, final_ramp_s)
+        if not all(math.isfinite(v) for v in values) or not all(0 <= v <= 100 for v in
+                                                                 (front_pct, rear_pct, final_front_pct)):
+            raise HardwareError("Soft-fall ESC percentages must be 0–100")
+        if not all(0 < v <= 10 for v in (front_ramp_s, rear_ramp_s, final_ramp_s)):
+            raise HardwareError("Soft-fall ramps must be 0–10 s")
+        if not all(math.isfinite(v) and 0 <= v <= 10 for v in (final_delay_s, rear_hold_s)):
+            raise HardwareError("Soft-fall delay and rear hold must be 0–10 s")
+        self.softfall_confirmed = self.softfall_switched = False
+        self._send("!wall softfall " + " ".join(f"{v:.4f}" for v in values) + f" {final_delay_s:.4f} {rear_hold_s:.4f}")
 
     def start_pflip(self, rear_pct, ramp_s, front_table_pct):
         """Hand the angle->thrust table to the Pi; it then sets thrust on every IMU sample."""

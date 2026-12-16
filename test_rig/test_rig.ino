@@ -110,8 +110,8 @@ const float GIMBAL_LIMIT_DEG = 270.0;   // relative to saved zero; pulse still l
 // Smoothing: how fast the gimbals glide to a new angle.
 // SMOOTH_S = how soft the start/stop is (bigger = softer, slower)
 // SPEED = top speed (degrees per second)
-const float GIMBAL_SMOOTH_S = 0.06;
-const float GIMBAL_SPEED_DEG_PER_S = 200.0;
+const float GIMBAL_SMOOTH_S = 0.02;
+const float GIMBAL_SPEED_DEG_PER_S = 600.0;
 
 // Same for throttle
 const float THROTTLE_SMOOTH_S = 0.2;
@@ -197,7 +197,7 @@ const float SERVO_US_PER_DEG = (SERVO_MAX_US - SERVO_MIN_US) / 300.0;
 const int ESC_MIN_US = 1000;
 const int ESC_MAX_US = 2000;
 
-const unsigned long TELEMETRY_MS = 50;
+const unsigned long TELEMETRY_MS = 20;
 
 // State
 
@@ -545,6 +545,9 @@ void finishImuCal() {
   }
   imuMode = IMU_RUN;
 }
+
+// Declared here because tiltStep is defined below (the PlatformIO build has no auto-prototypes).
+void tiltStep(float q[4], const float aIn[3], float w[3], float dt, float kp);
 
 void mahony(const float aIn[3], float w[3], float dt) {
   float an = sqrtf(aIn[0]*aIn[0] + aIn[1]*aIn[1] + aIn[2]*aIn[2]);

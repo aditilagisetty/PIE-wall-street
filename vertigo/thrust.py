@@ -19,6 +19,22 @@ class ThrustCurve:
     current_A: tuple[float, ...]
 
     @classmethod
+    def from_static_curve_csv(cls, path, motor):
+        """Load the settled PWM-to-thrust fit made from the new bench recording."""
+        with Path(path).open(newline="") as file:
+            reader = csv.DictReader(line for line in file if not line.startswith("#"))
+            if not {"pwm_us", "thrust_n"}.issubset(reader.fieldnames or ()):
+                raise ValueError("Static thrust curve needs pwm_us and thrust_n columns")
+            rows = [(float(row["pwm_us"]), float(row["thrust_n"])) for row in reader]
+        if (len(rows) < 2 or rows[0] != (1000.0, 0.0)
+                or any(not all(math.isfinite(v) for v in row) for row in rows)
+                or any(not 1000 <= pulse <= 2000 or thrust < 0 for pulse, thrust in rows)
+                or any(b[0] <= a[0] or b[1] <= a[1] for a, b in zip(rows, rows[1:]))):
+            raise ValueError("Static thrust curve must rise from 1000 us and 0 N")
+        return cls(motor, tuple(p for p, _ in rows), tuple(n for _, n in rows),
+                   tuple(float("nan") for _ in rows))
+
+    @classmethod
     def from_ramp_csv(cls, path, motor):
         """Build a monotone manual lookup from repeated PWM/force ramp samples."""
         by_pulse = defaultdict(list)
@@ -134,6 +150,12 @@ class MotorCurves:
         """Use one unlabeled measured ramp for both manual sliders by operator choice."""
         return cls(ThrustCurve.from_ramp_csv(path, "rear"),
                    ThrustCurve.from_ramp_csv(path, "front"))
+
+    @classmethod
+    def shared_static(cls, path):
+        """Use the one-motor settled fit for both wall-dashboard thrust estimates."""
+        return cls(ThrustCurve.from_static_curve_csv(path, "rear"),
+                   ThrustCurve.from_static_curve_csv(path, "front"))
 
     def commands_for_trajectory(self, trajectory):
         c = trajectory.config

@@ -24,18 +24,27 @@ The two thrust sliders command the rear ESC on Teensy pin 12 and front ESC
 on pin 11. The rear and front servos use Teensy pins 1 and 0 respectively.
 
 **Flip-up** and **Both toward wall** start the two tracking modes directly,
-using the saved zero and pulse mappings on the Pi. The Pi uses
+using the saved zero and pulse mappings on the Pi. The dashboard saves servo
+marks and the IMU zero in `~/.config/vertigo/`, so switching repository
+branches does not hide the calibration. The Pi uses
 each fresh Teensy raw IMU pitch sample and sends servo commands over its local
 UART at the existing 20 Hz telemetry rate. The rear follows its wall-thrust
 rule in both modes. **Both toward wall** restores the original behavior;
 **Flip-up** uses the front transition. Press **STOP** before switching modes.
+Every wall-tracking command also requests steering angle 0° so both front
+wheel servos return to their saved straight-ahead trims on Teensy pins 4 and 5.
+The separate phone RC controller can still command steering when wall tracking
+is not active. The steering servos move toward straight at the firmware's
+configured speed, so check their alignment before a powered flip-up.
 The front servo needs only its saved up-facing and down-facing pulse widths.
 Their midpoint is the 90° pose with the chassis flat. **Both
 toward wall** applies `90° - chassis_angle` from the up mark throughout,
 so chassis pitch plus the front motor's chassis-relative angle stays fixed.
 **Flip-up** starts at the down-facing mark at chassis 0°, moves to the
 wall-facing target by chassis 30°, then keeps that world-facing angle for
-the remainder. The target is continuous at 30°. Tracking alone
+the remainder. The target is continuous at 30°. **P flip-up** uses the same
+down-facing start but reaches the wall-facing target at chassis 45°; the
+regular **Flip-up** button remains at 30°. Tracking alone
 leaves the ESCs disarmed. **Arm motors** explicitly
 arms both ESCs with a three-second minimum-pulse hold, after which the two
 manual thrust sliders become active. **STOP** disarms both ESCs. Servo
@@ -43,12 +52,46 @@ positions and thrust values are commands/bench estimates, not measured
 feedback. If the laptop heartbeat or IMU stream stops, the Pi sends STOP;
 the Teensy also has a 0.5-second command watchdog. This panel does not run
 the mathematical chassis controller.
-The two manual thrust sliders use the supplied December 1 ramp-up CSV,
-aggregated across repeated PWM samples with a monotone fit. They reach about
-25.10 N at 1600 µs, within the measured 1000–1603 µs range, without
-extrapolation. The simulation and automatic controller retain the 14.715 N
-per-motor limit. The ramp CSV has no motor identity, so both manual sliders
-use the same bench curve until separate motor data are available.
+
+**Wall backout** is a separate servo-tracking mode. The front gimbal holds its
+wall-facing pose + 70° counter-clockwise at every chassis angle, so the prop
+keeps one world direction (about straight up) while the chassis comes down. The rear starts at
+its saved up mark + 180° (about 1951 µs with the current marks) at chassis 90°
+and moves linearly to 2400 µs at chassis 0° (on the ground).
+Motors remain disarmed until the operator explicitly clicks **Arm motors**;
+after the three-second minimum-pulse hold, the two manual thrust sliders are
+available. P flip-up remains disabled in this mode. The arm confirmation
+warns when the rear is at its PWM limit. These degree offsets use the
+firmware's nominal 0.150° per microsecond; verify physical clearance before
+moving the servos.
+**Soft fall (reverse flip)** is the flip-up in reverse, started early and with
+lower thrust so the robot comes off the wall gently. It runs on the Pi after the
+usual arm confirmation and three-second hold. On the wall the front is at
+wall-facing + 65° CCW and ramps to 8 N over 3 s, then the rear (wall-facing + 180°, pulling away)
+ramps to 6 N over 2 s, holds it 0.5 s, then turns off; 0.8 s into the rear's ramp the front ramps to 20 N over
+0.5 s. As soon as the chassis tips below 88° after
+the rear starts, the rear is cut for good so it stops pushing the robot outward. Separately, the first IMU sample with the chassis below
+85° switches both gimbals: the rear turns to face the wall and the front turns to
+wall-facing + 55° CCW. At or below 10° the Pi stops both motors and ends the run; STOP/Esc ends it earlier. **Soft fall dry
+run (no thrust)** does the same with the ESCs disarmed and all thrusts at 0. Logs
+go to `vertigo/logs/softfall_*.csv`.
+
+The two manual thrust sliders use the settled fit in
+`pi_bridge/thrust_curve.csv`, built from the new bench CSV (also stored as
+`pi_bridge/thrust_data/motor_bundle1_raw.csv`). They show estimated thrust
+and the corresponding ESC pulse width. The fit ends at 21.612 N / 1520 µs;
+the dashboard does not extrapolate past it. PWM frequency remains 50 Hz;
+the adjustable value is pulse width in microseconds. The single-motor fit is
+used for both sliders until separate motor measurements are available.
+
+**P flip-up keeps its previous ESC pulse commands.** Its base and extra boxes
+are labeled as previous-curve N equivalents; the December 1 curve still
+selects the pulse at each angle. The default front command starts at the
+previous 17 N setting (about 1467 µs) and the rear stays at the previous
+4 N setting (about 1188 µs). The new settled curve estimates about 18.1 N
+front and 4.8 N rear at those same pulses. The dashboard displays these
+new estimates. The simulation and automatic controller elsewhere retain
+their 14.715 N per-motor limit.
 
 The flashed Teensy firmware permits 200°/s commanded gimbal motion with
 shorter smoothing. Actual loaded motion may be slower.

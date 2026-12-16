@@ -3,7 +3,9 @@ from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
-from pi_bridge.wall_tracker import ANGLE_MAX_DEG, ANGLE_MIN_DEG, front_pulse_from_up_down, pulse_from_marks
+from pi_bridge.wall_tracker import (ANGLE_MAX_DEG, ANGLE_MIN_DEG,
+                                    front_pulse_from_up_down, pulse_from_marks,
+                                    rear_pulse_for_mode)
 
 
 @dataclass
@@ -67,8 +69,8 @@ class WallZeros:
             raise ValueError("Save the front down-facing pose before tracking")
         control_theta = min(90.0, max(0.0, theta_deg))
         pulse_from_marks(self.rear_zero_us, self.rear_wall_us, 90)
-        rear_ccw = 90 - control_theta
-        rear_us = pulse_from_marks(self.rear_zero_us, self.rear_wall_us, rear_ccw)
+        rear_us = rear_pulse_for_mode(self.rear_zero_us, self.rear_wall_us,
+                                     control_theta, front_mode)
         front_us = front_pulse_from_up_down(self.front_zero_us, self.front_down_us,
                                             control_theta, front_mode)
         if not 500 <= front_us <= 2500:

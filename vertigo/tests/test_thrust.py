@@ -12,10 +12,12 @@ from vertigo.playback import PoweredPlayback
 from vertigo.simulator import simulate
 from vertigo.thrust import HARD_MAX_THRUST_N, MotorCurves, ThrustCurve
 from vertigo.tests.test_hardware import calibration
+from vertigo.wall_panel import P_DEFAULT_BASE_N, P_DEFAULT_EXTRA_N, p_flip_pulses
 
 
 BENCH = Path(__file__).parents[1] / "esc_bench_shared.csv"
 RAMP = Path(__file__).parents[1] / "thrust_vs_pwm_dec01_ramp_up.csv"
+SETTLED = Path(__file__).parents[2] / "pi_bridge" / "thrust_curve.csv"
 
 
 def test_shared_bench_curve_inverts_thrust_to_esc_pulse_with_hard_cap():
@@ -46,6 +48,22 @@ def test_new_ramp_curve_expands_manual_only_to_measured_range():
         curve.pulse_for_manual_bench_thrust(curve.thrust_N[-1] + .1)
     with pytest.raises(ValueError, match="14.715"):
         curve.pulse_for_thrust(20)
+
+
+def test_new_thrust_estimates_keep_known_p_flip_pwm_commands():
+    previous = MotorCurves.shared_ramp(RAMP)
+    updated = MotorCurves.shared_static(SETTLED)
+    rear_us, front_us = p_flip_pulses(previous, P_DEFAULT_BASE_N, P_DEFAULT_EXTRA_N)
+    assert P_DEFAULT_BASE_N + P_DEFAULT_EXTRA_N == 17
+    assert rear_us == pytest.approx(previous.rear.pulse_for_manual_bench_thrust(4))
+    assert front_us[0] == pytest.approx(previous.front.pulse_for_manual_bench_thrust(17))
+    assert front_us[-1] == pytest.approx(previous.front.pulse_for_manual_bench_thrust(11))
+    assert len(front_us) == 91
+    assert all(front_us[i] >= front_us[i + 1] for i in range(90))
+    assert updated.front.estimated_thrust_for_pulse(front_us[0]) == pytest.approx(18.14, abs=.05)
+    assert updated.rear.estimated_thrust_for_pulse(rear_us) == pytest.approx(4.84, abs=.05)
+    assert updated.front.pulse_for_manual_bench_thrust(17) < front_us[0]
+    assert updated.front.thrust_N[-1] == pytest.approx(21.612)
 
 
 def test_powered_transport_requires_arm_and_maps_pulse_to_percent():
