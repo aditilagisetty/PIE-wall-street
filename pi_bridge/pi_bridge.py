@@ -55,7 +55,7 @@ import serial
 from wall_tracker import WallTracker
 
 UART_PORT = "/dev/serial0"     # the Pi's GPIO14/15 UART
-BAUD = 115200                  # same as test_rig.ino
+BAUD = 1000000                 # same as test_rig.ino; update both together
 TCP_PORT = 8765                # same as PI_PORT in rig_control.py
 TCP_BIND = "127.0.0.1"         # SSH tunnel only
 

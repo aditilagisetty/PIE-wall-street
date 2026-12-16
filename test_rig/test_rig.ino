@@ -8,8 +8,8 @@
  *
  * Two ways in (same commands on both, replies go to both):
  *   - USB: laptop app (rig_control.py) or the Serial Monitor
- *     (115200 baud, "Newline").
- *   - Pi:  Raspberry Pi Zero 2 W on Serial2 (Teensy 8 TX2 -> Pi RXD,
+ *     ("Newline"; the baud setting is ignored over USB).
+ *   - Pi:  Raspberry Pi Zero 2 W on Serial2 at 1 Mbaud (Teensy 8 TX2 -> Pi RXD,
  *          Pi TXD -> Teensy 7 RX2). pi_bridge/pi_bridge.py on the Pi
  *          passes rig_control.py's commands over Wi-Fi.
  *   Use one at a time.
@@ -183,7 +183,7 @@ const int IMU_SIGN[3] = {1, 1, 1};
 
 // Pi link (Serial2 = pins 7 RX2 / 8 TX2)
 #define PI_SERIAL Serial2
-const long BAUD = 115200;
+const long BAUD = 1000000;           // Pi UART; must match BAUD in pi_bridge/pi_bridge.py
 
 // Signal ranges
 

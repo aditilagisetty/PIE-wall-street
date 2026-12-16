@@ -6314,7 +6314,7 @@
 		)
 		(uuid "e8354d63-09d0-41af-a549-3a456df2bed1")
 	)
-	(text "Firmware: test_rig/test_rig.ino on the Teensy.\nLaptop runs rig_control.py through an SSH tunnel to the Pi (test_rig/run_control.sh;\npi_bridge.py listens on the Pi's localhost only), or a USB cable straight to the Teensy. Pi talks to the Teensy over\nUART (Serial2 on Teensy 7 / 8, 115200 baud, 3.3 V both sides)."
+	(text "Firmware: test_rig/test_rig.ino on the Teensy.\nLaptop runs rig_control.py through an SSH tunnel to the Pi (test_rig/run_control.sh;\npi_bridge.py listens on the Pi's localhost only), or a USB cable straight to the Teensy. Pi talks to the Teensy over\nUART (Serial2 on Teensy 7 / 8, 1000000 baud, 3.3 V both sides)."
 		(exclude_from_sim no)
 		(at 330.2 40.64 0)
 		(effects
