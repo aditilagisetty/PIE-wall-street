@@ -60,7 +60,7 @@
             ],
             "intelliSenseMode": "gcc-x64",
             "includePath": [
-                "c:\\Users\\lagis\\OneDrive\\Semester 3\\PIE\\PIE-wall-street\\build\\pch",
+                "C:\\Users\\lagis\\OneDrive\\Semester 3\\PIE\\PIE-wall-street\\build\\pch",
                 "C:\\Users\\lagis\\AppData\\Local\\Arduino15\\packages\\teensy\\hardware\\avr\\1.62.0\\cores\\teensy4",
                 "C:\\Users\\lagis\\Documents\\Arduino\\libraries\\Servo\\src",
                 "C:\\Users\\lagis\\AppData\\Local\\Arduino15\\packages\\teensy\\hardware\\avr\\1.62.0\\libraries\\EEPROM",
@@ -75,7 +75,7 @@
                 "C:\\Users\\lagis\\AppData\\Local\\Arduino15\\packages\\teensy\\tools\\teensy-compile\\15.2.1\\arm\\arm-none-eabi\\include"
             ],
             "forcedInclude": [
-                "c:\\Users\\lagis\\OneDrive\\Semester 3\\PIE\\PIE-wall-street\\build\\pch\\Arduino.h"
+                "C:\\Users\\lagis\\OneDrive\\Semester 3\\PIE\\PIE-wall-street\\build\\pch\\Arduino.h"
             ],
             "cStandard": "c11",
             "cppStandard": "gnu++17",
