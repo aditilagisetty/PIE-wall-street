@@ -139,27 +139,27 @@ def test_soft_fall_ramps_on_wall_then_switches_below_80_and_ramps_front_to_final
     assert t.softfall_pct(88, s + 5.4) == pytest.approx((20.0, 45.0))    # rear holds 0.5 s after its ramp
     assert t.softfall_pct(88, s + 5.5) == pytest.approx((0.0, 45.0))     # then rear off
     assert t.softfall_switch_s is None                                    # gimbals wait for the angle
-    assert t.softfall_pct(84.9, s + 7.0) == pytest.approx((0.0, 45.0))
-    assert t.softfall_switch_s is not None                                # switch latched below 85°
+    assert t.softfall_pct(79.9, s + 7.0) == pytest.approx((0.0, 45.0))
+    assert t.softfall_switch_s is not None                                # switch latched below 80°
     assert t.softfall_pct(88, s + 7.5) == pytest.approx((0.0, 45.0))
     assert t.softfall_switch_s is not None                                # and stays latched
     # Poses: on the wall front faces the wall, rear pulls away; after the switch
-    # the rear faces the wall and the front goes to wall-facing + 55° CCW.
+    # the rear servo stays put and the front goes to wall-facing + 85° CCW.
     t2 = _softfall_tracker()
-    fields = t2.command_for_pitch(-85).decode().split()
-    assert 1500 + (-112.4 + float(fields[1])) / .150 == pytest.approx(away_rear_pulse(750.591, 1365.248, 85), abs=.01)
+    fields = t2.command_for_pitch(-88).decode().split()
+    assert 1500 + (-112.4 + float(fields[1])) / .150 == pytest.approx(away_rear_pulse(750.591, 1365.248, 88), abs=.01)
     assert 1500 + (88.1 - float(fields[2])) / .150 == pytest.approx(
-        2087.379 + (90 - 85 + 65) * (985.437 - 2087.379) / 180, abs=.01)   # wall-facing + 65° CCW
+        2087.379 + (90 - 88 + 72) * (985.437 - 2087.379) / 180, abs=.01)   # wall-facing + 72° CCW
     t2.set_softfall(0, 0, 3, 2, 0, 1, 1, 0.5)
     t2.command_for_pitch(-75)
     assert t2.softfall_switch_s is not None
     for chassis in (75, 30, 10.1):
         fields = t2.command_for_pitch(-chassis).decode().split()
         assert 1500 + (-112.4 + float(fields[1])) / .150 == pytest.approx(
-            pulse_from_marks(750.591, 1365.248, 90 - chassis), abs=.01)
+            away_rear_pulse(750.591, 1365.248, 80), abs=.01)                 # rear servo stays put
         per_deg = (985.437 - 2087.379) / 180
         assert 1500 + (88.1 - float(fields[2])) / .150 == pytest.approx(
-            2087.379 + (90 - chassis + 55) * per_deg, abs=.01)   # wall-facing + 55° CCW
+            2087.379 + (90 - chassis + 85) * per_deg, abs=.01)   # wall-facing + 85° CCW
         assert fields[3:5] == ["0.0000", "0.0000"]
 
 
@@ -177,9 +177,9 @@ def test_soft_fall_cuts_rear_for_good_once_tipping():
     t = _softfall_tracker()
     t.set_softfall(30.0, 20.0, 3.0, 2.0, 45.0, 0.5, 0.8, 0.5)
     s = t.softfall_start_s
-    assert t.softfall_pct(87, s + 2.0) == pytest.approx((0.0, 20.0))     # rear not started: no latch
-    assert t.softfall_pct(89, s + 4.8) == pytest.approx((18.0, 45.0))
-    assert t.softfall_pct(87.9, s + 4.9) == pytest.approx((0.0, 45.0))   # tipping: rear cut, front kept
+    assert t.softfall_pct(79, s + 2.0) == pytest.approx((0.0, 20.0))     # rear not started: no latch
+    assert t.softfall_pct(81, s + 4.8) == pytest.approx((18.0, 45.0))
+    assert t.softfall_pct(79.9, s + 4.9) == pytest.approx((0.0, 45.0))   # tipping: rear cut, front kept
     assert t.softfall_pct(89, s + 5.0) == pytest.approx((0.0, 45.0))     # stays cut
 
 
@@ -193,10 +193,11 @@ def test_soft_fall_rejects_bad_settings_and_wrong_mode():
         backout.set_softfall(1, 1, 1, 1, 1, 1, 1, 1)
 
 
-def _teensy_step(f, state, angle, t):
+def _teensy_step(f, state, angle, t, fall_dps=0.0):
     """Line-for-line Python copy of softFallStep in test_rig/test_rig.ino (after the angle checks)."""
     (dry, zero, trigger, cut, off, ra, rb, rda, rdb, fa, fb, fda, fdb,
-     front_pct, rear_pct, front_ramp, rear_ramp, final_pct, final_ramp, final_delay, rear_hold) = f
+     front_pct, rear_pct, front_ramp, rear_ramp, final_pct, final_ramp, final_delay, rear_hold,
+     tip_dps, tip_hold) = f
     front = front_pct * min(1.0, t / front_ramp)
     rear = rear_pct * min(1.0, max(0.0, (t - front_ramp) / rear_ramp))
     if t >= front_ramp + rear_ramp + rear_hold:
@@ -209,12 +210,30 @@ def _teensy_step(f, state, angle, t):
     front += (final_pct - front_pct) * k
     if angle < trigger:
         state["switched"] = True
-    c = min(90.0, max(0.0, angle))
-    if state["switched"]:
-        gimbals = (rda + rdb * c, fda + fdb * c)
+    if tip_dps > 0 and t > front_ramp and fall_dps > tip_dps:
+        state.setdefault("since", t)
     else:
-        gimbals = (ra + rb * min(90.0, max(trigger, angle)), fa + fb * c)
-    return rear, front, gimbals
+        state.pop("since", None)
+    if state["switched"] or ("since" in state and t - state["since"] >= tip_hold - 1e-9):
+        state["jumped"] = True
+    c = min(90.0, max(0.0, angle))
+    rear_deg = rda + rdb * c if state["switched"] else ra + rb * min(90.0, max(trigger, angle))
+    return rear, front, (rear_deg, fda + fdb * c if state.get("jumped") else fa + fb * c)
+
+
+def test_front_jumps_early_on_tipping_speed_only_once_the_rear_pulls():
+    t = _softfall_tracker()
+    t.set_softfall(30.0, 20.0, 3.0, 2.0, 45.0, 0.5, 0.8, 0.5)
+    f = [float(v) for v in t.teensy_softfall_command().split()[1:]]
+    wall, falling = t.gimbal_fw(89.0, "softfall")[1], t.gimbal_fw(89.0, "softfall_down")[1]
+    state = {"cut": False, "switched": False}
+    front = lambda time_s, dps: _teensy_step(f, state, 89.0, time_s, dps)[2][1]
+    assert front(2.00, 50) == front(2.05, 50) == pytest.approx(wall, abs=1e-4)   # rear not pulling yet
+    assert front(4.00, 12) == pytest.approx(wall, abs=1e-4)
+    assert front(4.01, 3) == front(4.02, 12) == pytest.approx(wall, abs=1e-4)    # a blip starts over
+    assert front(4.04, 12) == pytest.approx(falling, abs=1e-4)                   # 20 ms in a row: start
+    assert front(4.10, 0) == pytest.approx(falling, abs=1e-4)                    # latched
+    assert state["switched"] is False and state["cut"] is False                  # rear keeps pulling
 
 
 def test_teensy_soft_fall_line_matches_the_pi_reference_through_a_whole_fall():
@@ -228,7 +247,7 @@ def test_teensy_soft_fall_line_matches_the_pi_reference_through_a_whole_fall():
     assert line.startswith(b"f ") and line.endswith(b"\n")
     assert len(line) < 320                               # the Teensy's line buffer
     f = [float(v) for v in line.split()[1:]]
-    assert len(f) == 21 and f[0] == 0 and f[1] == 0 and f[2:5] == [85, 88, 10] and f[13:] == list(settings)
+    assert len(f) == 23 and f[0] == 0 and f[1] == 0 and f[2:5] == [80, 80, 10] and f[13:21] == list(settings) and f[21:] == [8, 0.02]
     state = {"cut": False, "switched": False}
     # On the wall, wobbling around the cut and trigger angles, then falling.
     path = ([(90.0, i * 0.1) for i in range(40)] + [(89.0, 4.0), (87.5, 4.1), (89.5, 4.2),
@@ -241,7 +260,7 @@ def test_teensy_soft_fall_line_matches_the_pi_reference_through_a_whole_fall():
         rear, front, gimbals = _teensy_step(f, state, angle, t)
         assert (rear, front) == pytest.approx((rear_ref, front_ref), abs=1e-9), (angle, t)
         assert gimbals == pytest.approx(gimbal_ref, abs=1e-4), (angle, t)
-    assert state == {"cut": True, "switched": True}
+    assert state == {"cut": True, "switched": True, "jumped": True}
 
 
 def test_after_handing_soft_fall_to_the_teensy_the_pi_only_sends_heartbeats():
@@ -302,3 +321,145 @@ def test_bridge_relays_teensy_soft_fall_reports_and_stops_when_it_ends():
         b = _bridge_with_softfall()
         b.softfall_message(report)
         assert b.wall_tracker is None and reason in _sent(b)[0]
+
+
+def test_wall_climb_turns_both_thrusts_equally_from_wall_to_up():
+    rear_up, rear_wall, front_up, front_down = 750.591, 1365.248, 2073.620, 874.233
+    t = WallTracker(rear_up, front_up, rear_wall, 1473.9, front_down, -75, 75, front_mode="climb")
+
+    def pulses(chassis):
+        fields = [float(v) for v in t.command_for_pitch(-chassis).decode().split()[1:]]
+        return 1500 + (-75 + fields[0]) / .15, 1500 + (75 - fields[1]) / .15
+
+    assert pulses(90) == pytest.approx((rear_up, front_up), abs=.01)       # starts pushing into the wall
+    t.set_climb_angle(90)
+    t.climb_deg = 90.0
+    # straight up on the wall = the poses that push toward the wall with the chassis flat
+    assert pulses(90) == pytest.approx((rear_wall, (front_up + front_down) / 2), abs=.01)
+    t.climb_deg = t.climb_target_deg = 60.0
+    rear, front = pulses(90)
+    assert (rear - rear_up) / (rear_wall - rear_up) == pytest.approx(60 / 90, abs=1e-4)
+    assert (front - front_up) / (front_down - front_up) == pytest.approx(60 / 180, abs=1e-4)
+    # the chassis counts as 90 degrees whatever the IMU reads, so the servos stay locked
+    for reading in (60, 81, 83, 87, 90, 97, 108):
+        assert pulses(reading) == pytest.approx((rear, front), abs=.01)
+
+
+def test_wall_climb_glides_and_refuses_bad_angles():
+    t = tracker(front_mode="climb")
+    t.climb_step_s = 100.0
+    t.set_climb_angle(6)
+    t.step_climb(100.05)
+    assert t.climb_deg == pytest.approx(3)
+    t.step_climb(100.15)
+    assert t.climb_deg == pytest.approx(6)
+    for bad in (-1, 91, float("nan")):
+        with pytest.raises(ValueError):
+            t.set_climb_angle(bad)
+    assert t.climb_target_deg == 6
+    with pytest.raises(ValueError):
+        tracker(front_mode="staged").set_climb_angle(30)
+
+
+def test_flip_up_hands_over_to_climb_without_a_jump():
+    t = tracker(front_mode="staged_45")
+    t.climb_requested = True
+    t.command_for_pitch(-90)
+    assert t.climb_note == "refused: P flip-up is not running" and t.front_mode == "staged_45"
+    t.set_pflip(19, 7, [46.0] * 90 + [36.0])
+    t.pflip_start_s -= 10
+    t.climb_requested = True
+    t.command_for_pitch(-40)                 # too early: the flip-up keeps running
+    assert t.climb_note.startswith("refused") and t.pflip is not None
+    before = t.command_for_pitch(-90)
+    t.climb_requested = True
+    assert t.command_for_pitch(-90) == before   # same servo targets and same motor thrust
+    assert t.climb_note == "active" and t.front_mode == "climb" and t.pflip is None
+    t.set_thrust(43, 43)                     # the laptop now sets thrust
+    t.set_climb_angle(65)
+    assert t.command_for_pitch(-90).split()[3:5] == [b"43.0000", b"43.0000"]
+
+
+def test_p_flip_front_faces_wall_from_35_degrees():
+    for angle, expected in ((0, 180), (35, 55), (60, 30), (90, 0)):
+        assert front_ccw_from_up(angle, "staged_35") == pytest.approx(expected)
+    assert front_ccw_from_up(34.999, "staged_35") == pytest.approx(55, abs=.01)
+
+
+def test_flip_down_from_climb_turns_rear_only_when_off_and_meets_soft_fall(monkeypatch):
+    import pi_bridge.wall_tracker as wt
+    clock = [100.0]
+    monkeypatch.setattr(wt.time, "monotonic", lambda: clock[0])
+    t = WallTracker(750.591, 2073.620, 1365.248, 1473.9, 874.233, -75, 75, front_mode="climb")
+    t.set_climb_angle(65)
+
+    def step(reading=-88):
+        clock[0] += .02
+        return [float(v) for v in t.command_for_pitch(reading).decode().split()[1:]]
+
+    t.set_thrust(45, 45)
+    for _ in range(100): start = step()
+    t.flipdown_requested = True
+    step(-70)                                     # leaning: refused, climb carries on
+    assert t.climb_note.startswith("flipdown refused") and not t.flipdown
+    t.flipdown_requested = True
+    step()
+    assert t.climb_note == "flipdown started"
+    for _ in range(100): now = step()             # rear motor still on: rear servo must not move
+    assert now[0] == pytest.approx(start[0]) and t.flipdown
+    t.set_thrust(0, 20)
+    t.set_thrust(30, 20)                          # the rear cannot come back on
+    assert t.rear_pct == 0
+    for _ in range(35): now = step()
+    assert now[0] == pytest.approx(start[0])      # still spinning down
+    last, biggest = now, 0.0
+    for _ in range(300):
+        now = step()
+        biggest, last = max(biggest, abs(now[0] - last[0])), now
+        if t.front_mode == "softfall": break
+    assert t.climb_note == "flipdown ready" and biggest < 3
+    after = step()                                # no jump into the soft fall pose
+    assert after[:2] == pytest.approx(now[:2], abs=.01)
+    assert t.imu_zero_raw_deg == pytest.approx(2)  # 88 degrees now counts as 90
+    t.set_softfall(20, 15, .05, 2, 49, .5, .8, .5)
+    assert t.teensy_softfall_command().startswith(b"f 0.000000 2.000000 80.0")
+
+
+def test_steering_only_during_wall_climb():
+    t = tracker(front_mode="climb")
+    t.set_steer(8)
+    assert t.command_for_pitch(-90).split()[5] == b"8.0000"
+    t.set_steer(-20)
+    assert t.command_for_pitch(-90).split()[5] == b"-20.0000"
+    for bad in (21, float("nan")):
+        with pytest.raises(ValueError):
+            t.set_steer(bad)
+    assert t.steer_deg == -20
+    with pytest.raises(ValueError):
+        tracker(front_mode="staged_35").set_steer(5)
+    full = WallTracker(750.591, 2073.620, 1365.248, 1473.9, 874.233, -75, 75, front_mode="climb")
+    full.set_steer(8)
+    full.flipdown_requested = True
+    assert full.command_for_pitch(-90).split()[5] == b"0.0000"   # flip down straightens the wheels
+    with pytest.raises(ValueError):
+        full.set_steer(5)
+
+
+def test_teensy_flip_up_gimbal_lines_match_the_pi():
+    def telemetry(angle): return ("T" + ",0" * 9 + f",{110.3 - angle}" + ",0" * 6).encode()
+    for mode, end in (("staged", 30), ("staged_45", 45)):
+        t = WallTracker(750.591, 2073.620, 1365.248, 1473.9, 874.233, -75, 75, front_mode=mode, imu_zero_raw_deg=110.3)
+        first, second = t.command_for_telemetry(telemetry(0)).splitlines()
+        assert first.startswith(b"k ") and second.startswith(b"s ")
+        assert t.command_for_telemetry(telemetry(1)).startswith(b"s ")      # sent once
+        zero, brk, ra, rb, la, lb, ha, hb = (float(v) for v in first.split()[1:])
+        assert (zero, brk) == (pytest.approx(110.3), end)
+        for angle in (0, 10, end - .1, end + .1, 60, 90):                   # trackStep in test_rig.ino
+            rear, front = (float(v) for v in t.command_for_pitch(110.3 - angle).split()[1:3])
+            assert ra + rb * angle == pytest.approx(rear, abs=.01)
+            assert (la + lb * angle if angle <= brk else ha + hb * angle) == pytest.approx(front, abs=.01)
+    t.set_pflip(20, 7, [40.0] * 91)
+    t.command_for_telemetry(telemetry(90))
+    t.climb_requested = True
+    assert t.command_for_telemetry(telemetry(90)).splitlines()[0] == b"k"   # climb: the Pi aims again
+    assert tracker(front_mode="climb").command_for_telemetry(telemetry(90)).startswith(b"s ")

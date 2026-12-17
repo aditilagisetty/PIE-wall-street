@@ -1,13 +1,14 @@
 [Unit]
-Description=Wall Street car: local SSH tunnel <-> Teensy UART bridge
-After=network-online.target
-Wants=network-online.target
+Description=Wall Street car: local SSH tunnel <-> Teensy USB bridge
+After=network.target
+StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/bin/python3 /home/pi/pi_bridge/pi_bridge.py
+ExecStart=/usr/bin/python3 /home/mecharm/pi_bridge/pi_bridge.py
 Restart=always
-RestartSec=2
-User=pi
+RestartSec=1
+Environment=PYTHONUNBUFFERED=1
+User=mecharm
 SupplementaryGroups=dialout
 
 [Install]

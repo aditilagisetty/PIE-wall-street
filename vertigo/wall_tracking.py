@@ -60,7 +60,7 @@ class WallZeros:
         temp.write_text(json.dumps(self.__dict__, indent=2) + "\n")
         temp.replace(path)
 
-    def track_pulses(self, theta_deg, front_mode="staged"):
+    def track_pulses(self, theta_deg, front_mode="staged", climb_deg=0.0):
         if not math.isfinite(theta_deg) or not ANGLE_MIN_DEG <= theta_deg <= ANGLE_MAX_DEG:
             raise ValueError("Chassis angle must be between -10° and 100° for wall tracking")
         if any(v is None for v in (self.rear_zero_us, self.front_zero_us, self.rear_wall_us)):
@@ -70,9 +70,9 @@ class WallZeros:
         control_theta = min(90.0, max(0.0, theta_deg))
         pulse_from_marks(self.rear_zero_us, self.rear_wall_us, 90)
         rear_us = rear_pulse_for_mode(self.rear_zero_us, self.rear_wall_us,
-                                     control_theta, front_mode)
+                                     control_theta, front_mode, climb_deg)
         front_us = front_pulse_from_up_down(self.front_zero_us, self.front_down_us,
-                                            control_theta, front_mode)
+                                            control_theta, front_mode, climb_deg)
         if not 500 <= front_us <= 2500:
             raise ValueError("Front servo target exceeds 500–2500 µs")
         return rear_us, front_us

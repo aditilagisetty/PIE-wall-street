@@ -55,7 +55,7 @@
  *                   measured from real level (gravity). Right only if the IMU
  *                   board is mounted flat and square. Saved.
  *   e 1 / e 0       speed reports (E lines, below) on / off. Off at power-up.
- *   f <21 numbers>  start soft fall (reverse flip-up), run here on every IMU
+ *   f <23 numbers>  start soft fall (reverse flip-up), run here on every IMU
  *                   sample. pi_bridge builds this line; see startSoftFall.
  *   h               soft-fall heartbeat (the Pi sends one per telemetry line).
  *                   During soft fall only x, v, h, p and e are accepted.
@@ -89,7 +89,7 @@
  *     deg/s) and idle = 1 while both props sit at the same low throttle
  *   While soft fall runs, also:
  *   F,time since start ms,chassis angle,switched,rear cut,rear %,front %,
- *     rear gimbal target,front gimbal target,dry
+ *     rear gimbal target,front gimbal target,dry,front jumped
  *     (% = the schedule's command before throttle smoothing; dry = 1 means
  *     the ESCs get 0 whatever the schedule says)
  *
@@ -156,9 +156,9 @@ const float STEER_US_PER_DEG[2] = {8.0, 8.0};
 // on the car (left -4.5 deg, right -30 deg at 8 us/deg). Fine trim on top of this
 // is saved on the Teensy (z 3 / z 4, or the phone's Steering trim).
 const int   STEER_CENTER_US[2] = {1464, 1260};
-const int   STEER_MIN_US = 1000;         // hard pulse limits for both steering servos
-const int   STEER_MAX_US = 2000;
-const float STEER_ZERO_LIMIT_DEG = 60.0; // biggest steering trim (pulse still held in 1000-2000)
+const int   STEER_MIN_US = 800;          // hard pulse limits for both steering servos
+const int   STEER_MAX_US = 2200;
+const float STEER_ZERO_LIMIT_DEG = 90.0; // biggest steering trim (pulse still held in 800-2200)
 // Geometry (millimetres). WHEELBASE = front axle to rear axle.
 // TRACK = distance between the two front steering pivots. MEASURE BOTH.
 const float WHEELBASE_MM = 481.0;        // 18.937 in, from vertigo/config.py L
@@ -251,6 +251,10 @@ struct SoftFall {
   bool dry = false;            // compute everything, but the ESCs get 0
   bool switched = false;       // latched the first time angle < triggerDeg
   bool rearCut = false;        // latched once tipping below rearCutDeg after the rear starts
+  bool frontJumped = false;    // latched by the tipping speed or the trigger angle, whichever is first
+  bool tipping = false;        // pitch rate above tipDps right now
+  unsigned long tipSinceUs = 0;
+  float tipDps = 0, tipHoldS = 0;   // 0 = tipping-speed trigger off
   bool newSample = false;      // set by updateImu, used by softFallStep
   unsigned long startUs = 0;
   float imuZero = 0;           // angle = imuZero - pitch
@@ -261,6 +265,17 @@ struct SoftFall {
   float angle = NAN, rearCmd = 0, frontCmd = 0;            // last step, for the F line
 };
 SoftFall sf;
+
+// Flip-up gimbal tracking ("k"): the Teensy aims both gimbals from the IMU on
+// every sample. "s" lines still set the throttles; their gimbal numbers are
+// ignored meanwhile. Any stop, soft fall, or 0.5 s without "s" ends it.
+struct GimbalTrack {
+  bool active = false;
+  float imuZero = 0;           // angle = imuZero - pitch, held inside 0-90
+  float breakDeg = 0;          // the front changes from lo to hi line here
+  float rear[2], frontLo[2], frontHi[2];   // {a, b}: target = a + b * angle
+};
+GimbalTrack track;
 
 // Everything we print goes to both USB and the Pi
 class BothPorts : public Print {
@@ -280,7 +295,7 @@ BothPorts out;
 
 // One line buffer per input port
 struct LineReader {
-  char buf[320];   // longest is "f" (21 numbers, ~240 chars)
+  char buf[320];   // longest is "f" (23 numbers, ~260 chars)
   int len = 0;
 };
 LineReader usbIn, piIn;
@@ -824,6 +839,7 @@ void writeEscs() {
 void disarm(const __FlashStringHelper *why) {
   bool wasArmed = armed;
   armed = false;
+  track.active = false;
   for (int i = 0; i < 2; i++) { throttle[i] = 0; throttleTarget[i] = 0; }
   if (sf.active) {                       // any stop also ends soft fall
     sf.active = false;
@@ -883,9 +899,53 @@ bool gimbalOk(int i, float deg) {
 
 float lineAt(const float ab[2], float angle) { return ab[0] + ab[1] * angle; }
 
+// "k imu_zero break  rear_a rear_b  front_lo_a front_lo_b  front_hi_a front_hi_b"
+// starts gimbal tracking; "k" alone hands the gimbals back to "s".
+void startTrack(char *p) {
+  float v[8];
+  for (int k = 0; k < 8; k++) {
+    char *end;
+    v[k] = strtod(p, &end);
+    if (end == p) {
+      if (k == 0) { track.active = false; out.println(F("# gimbal track off")); }
+      else out.println(F("# gimbal track refused: expected 8 numbers"));
+      return;
+    }
+    if (!isfinite(v[k])) { out.println(F("# gimbal track refused: non-finite number")); return; }
+    p = end;
+  }
+  // Lines are straight, so checking both ends checks every angle in between.
+  if (!(v[1] > 0 && v[1] < 90) || !gimbalOk(0, v[2]) || !gimbalOk(0, v[2] + 90 * v[3]) ||
+      !gimbalOk(1, v[4]) || !gimbalOk(1, v[4] + v[1] * v[5]) ||
+      !gimbalOk(1, v[6] + v[1] * v[7]) || !gimbalOk(1, v[6] + 90 * v[7])) {
+    out.println(F("# gimbal track refused: outside the servo range"));
+    return;
+  }
+  track.imuZero = v[0]; track.breakDeg = v[1];
+  for (int i = 0; i < 2; i++) {
+    track.rear[i] = v[2 + i]; track.frontLo[i] = v[4 + i]; track.frontHi[i] = v[6 + i];
+  }
+  track.active = true;
+  lastCommandMs = millis();
+  out.println(F("# gimbal track on"));
+}
+
+// One step per fresh IMU sample (400 Hz). No smoothing: the servo's own speed is the limit.
+void trackStep() {
+  float angle = track.imuZero - imuPitch;
+  if (!isfinite(angle)) return;
+  float c = constrain(angle, 0.0f, 90.0f);
+  gimbalNow[0] = gimbalTarget[0] = lineAt(track.rear, c);
+  gimbalNow[1] = gimbalTarget[1] = lineAt(c <= track.breakDeg ? track.frontLo : track.frontHi, c);
+}
+
 // "f dry imu_zero trigger rear_cut off  rear_a rear_b rear_down_a rear_down_b
 //    front_a front_b front_down_a front_down_b  front% rear% front_ramp rear_ramp
-//    final_front% final_ramp final_delay rear_hold"
+//    final_front% final_ramp final_delay rear_hold [tip_dps tip_hold]"
+// tip_dps / tip_hold (optional, 0 or left out = off): once the rear is pulling,
+// falling faster than tip_dps for tip_hold seconds makes the front jump to its
+// "down" line early. The trigger angle still does it otherwise. The jump skips
+// gimbal smoothing, and the rear cut skips throttle smoothing.
 // Thrust is on a clock from this command: the front eases 0 -> front% over
 // front_ramp, then the rear 0 -> rear% over rear_ramp, holds rear_hold, then
 // turns off. final_delay after the rear starts, the front ramps to final_front%
@@ -901,6 +961,13 @@ void startSoftFall(char *p) {
     if (!isfinite(v[k])) { out.println(F("# softfall refused: non-finite number")); return; }
     p = end;
   }
+  float tip[2] = {0, 0};
+  for (int k = 0; k < 2; k++) {
+    char *end;
+    tip[k] = strtod(p, &end);
+    if (end == p) { tip[0] = tip[1] = 0; break; }
+    p = end;
+  }
   const __FlashStringHelper *bad = nullptr;
   bool dry = v[0] != 0;
   float trigger = v[2], cut = v[3], off = v[4];
@@ -914,6 +981,8 @@ void startSoftFall(char *p) {
     bad = F("ramps must be 0-10 s");
   else if (!(thr[6] >= 0 && thr[6] <= 10 && thr[7] >= 0 && thr[7] <= 10))
     bad = F("delay and rear hold must be 0-10 s");
+  else if (!(tip[0] == 0 || (tip[0] >= 5 && tip[0] <= 200 && tip[1] >= 0.005f && tip[1] <= 0.5f)))
+    bad = F("tipping trigger must be 5-200 deg/s for 0.005-0.5 s");
   else if (!dry && (thr[0] > 0 || thr[1] > 0 || thr[4] > 0) && (!armed || servoOnlyMode))
     bad = F("ESCs are not armed");
   else if (imuMode != IMU_RUN || !isfinite(imuPitch) || millis() - imuAccelMs > 250)
@@ -939,8 +1008,10 @@ void startSoftFall(char *p) {
   }
   sf.frontPct = thr[0]; sf.rearPct = thr[1]; sf.frontRampS = thr[2]; sf.rearRampS = thr[3];
   sf.finalPct = thr[4]; sf.finalRampS = thr[5]; sf.finalDelayS = thr[6]; sf.rearHoldS = thr[7];
-  sf.switched = sf.rearCut = false;
+  sf.switched = sf.rearCut = sf.frontJumped = sf.tipping = false;
+  sf.tipDps = tip[0]; sf.tipHoldS = tip[1];
   sf.angle = NAN; sf.rearCmd = sf.frontCmd = 0;
+  track.active = false;
   sf.startUs = micros();
   sf.newSample = true;           // first step on the current sample
   sf.active = true;
@@ -978,18 +1049,30 @@ void softFallStep() {
     sf.switched = true;
     out.println(F("# softfall switched"));
   }
+  // Falling makes the pitch rise (angle = imuZero - pitch), so the pitch rate is the fall rate.
+  bool fast = sf.tipDps > 0 && t > sf.frontRampS && isfinite(imuPitchRateDps) && imuPitchRateDps > sf.tipDps;
+  if (fast && !sf.tipping) sf.tipSinceUs = micros();
+  sf.tipping = fast;
+  bool tipped = fast && (micros() - sf.tipSinceUs) * 1e-6f >= sf.tipHoldS;
+  if (!sf.frontJumped && (sf.switched || tipped)) {
+    sf.frontJumped = true;
+    out.print(F("# softfall front jump: ")); out.print(angle, 1);
+    out.println(sf.switched ? F(" deg, by angle") : F(" deg, by tipping speed"));
+  }
   float c = constrain(angle, 0.0f, 90.0f);
   float rearDeg = sf.switched ? lineAt(sf.rearDown, c)
                               : lineAt(sf.rearUp, constrain(angle, sf.triggerDeg, 90.0f));
-  float frontDeg = lineAt(sf.switched ? sf.frontDown : sf.frontUp, c);
+  float frontDeg = lineAt(sf.frontJumped ? sf.frontDown : sf.frontUp, c);
   if (!gimbalOk(0, rearDeg) || !gimbalOk(1, frontDeg)) {     // checked at start; belt and braces
     disarm(F("gimbal target outside the servo range"));
     return;
   }
   gimbalTarget[0] = rearDeg;
   gimbalTarget[1] = frontDeg;
+  if (sf.frontJumped) gimbalNow[1] = frontDeg;               // no smoothing: the servo's own speed is the limit
   throttleTarget[0] = sf.dry ? 0 : constrain(rear, 0.0f, MAX_THROTTLE_PCT);
   throttleTarget[1] = sf.dry ? 0 : constrain(front, 0.0f, MAX_THROTTLE_PCT);
+  if (sf.rearCut) throttle[0] = 0;                           // cut now, no 0.2 s fade
   steerTarget = 0;                                           // wheels straight, like the Pi did
   sf.angle = angle; sf.rearCmd = rear; sf.frontCmd = front;
 }
@@ -1004,7 +1087,8 @@ void sendSoftFall() {
   out.print(sf.frontCmd, 2);           out.print(',');
   out.print(gimbalTarget[0], 2);       out.print(',');
   out.print(gimbalTarget[1], 2);       out.print(',');
-  out.println(sf.dry ? 1 : 0);
+  out.print(sf.dry ? 1 : 0);           out.print(',');
+  out.println(sf.frontJumped ? 1 : 0);
 }
 
 // I2C bus check ("b"): list devices on the IMU bus
@@ -1052,6 +1136,10 @@ void handleLine(char *line) {
     startSoftFall(line + 1);
     return;
   }
+  if (c == 'k') {
+    startTrack(line + 1);
+    return;
+  }
   if (c == 'h') {
     if (sf.active) lastCommandMs = millis();   // keeps soft fall (and the armed ESCs) alive
     else out.println(F("# h: no soft fall running"));
@@ -1080,7 +1168,7 @@ void handleLine(char *line) {
       }
     }
     for (int i = 0; i < 2; i++) {
-      gimbalTarget[i]   = v[i];
+      if (!track.active) gimbalTarget[i] = v[i];
       throttleTarget[i] = constrain(v[i + 2], 0, MAX_THROTTLE_PCT);
     }
     char *end;
@@ -1135,6 +1223,7 @@ void handleLine(char *line) {
       out.println(F("# disarm before saving servo zeros"));
       return;
     }
+    track.active = false;
     for (int i = 0; i < 2; i++) {
       // Capture the pulse position currently commanded, including the mirror
       // direction and any existing zero, without making the servo jump.
@@ -1199,7 +1288,7 @@ void handleLine(char *line) {
     speedReport = atoi(line + 1) != 0;
     out.println(speedReport ? F("# speed reports on") : F("# speed reports off"));
   } else if (c != '\0') {
-    out.println(F("# unknown command (s a x v z Z i u b e f h)"));
+    out.println(F("# unknown command (s a x v z Z i u b e f h k)"));
   }
 }
 
@@ -1324,6 +1413,10 @@ void loop() {
     if (millis() - lastCommandMs > COMMAND_TIMEOUT_MS) disarm(F("no command for 0.5 s"));
     else if (imuMode != IMU_RUN || millis() - imuAccelMs > 250) disarm(F("IMU stopped"));
     else if (sf.newSample) softFallStep();
+  }
+  if (track.active) {
+    if (millis() - lastCommandMs > COMMAND_TIMEOUT_MS) { track.active = false; out.println(F("# gimbal track off")); }
+    else if (imuMode == IMU_RUN && sf.newSample) trackStep();
   }
   sf.newSample = false;
 

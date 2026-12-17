@@ -74,12 +74,14 @@ Teensy also sends `F` lines (angle, switch and cut flags, scheduled thrust,
 gimbal targets). The rules must match `softfall_pct` in
 `pi_bridge/wall_tracker.py`, which the tests use as the reference, so update the
 firmware's `softFallStep` with it. On the wall the front is at
-wall-facing + 65° CCW and ramps to 8 N over 3 s, then the rear (wall-facing + 180°, pulling away)
+wall-facing + 72° CCW and ramps to 8 N over 3 s, then the rear (wall-facing + 180°, pulling away)
 ramps to 6 N over 2 s, holds it 0.5 s, then turns off; 0.8 s into the rear's ramp the front ramps to 20 N over
-0.5 s. As soon as the chassis tips below 88° after
+0.5 s. As soon as the chassis tips below 80° after
 the rear starts, the rear is cut for good so it stops pushing the robot outward. Separately, the first IMU sample with the chassis below
-85° switches both gimbals: the rear turns to face the wall and the front turns to
-wall-facing + 55° CCW. At or below 10° the Teensy stops both motors and ends the run; STOP/Esc ends it earlier. **Soft fall dry
+80° holds the rear servo where it is (its motor is off) and the front goes to
+wall-facing + 85° CCW (about straight up) and follows the angle from there on every IMU sample. The front starts this even earlier
+if, once the rear is pulling, the chassis falls faster than 8°/s for 0.02 s. From then on the front skips the gimbal smoothing and the rear
+cut skips the throttle smoothing. At or below 10° the Teensy stops both motors and ends the run; STOP/Esc ends it earlier. **Soft fall dry
 run (no thrust)** does the same with the ESCs disarmed and all thrusts at 0. Logs
 go to `vertigo/logs/softfall_*.csv`.
 
@@ -95,8 +97,8 @@ used for both sliders until separate motor measurements are available.
 are labeled as previous-curve N equivalents; the December 1 curve still
 selects the pulse at each angle. The default front command starts at the
 previous 17 N setting (about 1467 µs) and the rear stays at the previous
-4 N setting (about 1188 µs). The new settled curve estimates about 18.1 N
-front and 4.8 N rear at those same pulses. The dashboard displays these
+5 N setting (about 1207 µs). The new settled curve estimates about 18.1 N
+front and 5.54 N rear at those same pulses. The dashboard displays these
 new estimates. The simulation and automatic controller elsewhere retain
 their 14.715 N per-motor limit.
 
@@ -337,7 +339,7 @@ and the current model should not be used to justify powered tests.
 
 ## Advanced hardware calibration and playback
 
-The Pi SSH alias must be `wall_street_pi_zero`. Its bridge service must be
+The Pi SSH alias must be `wall_street_pi5`. Its bridge service must be
 running on the Pi. The new dashboard connects to that existing service through
 an SSH tunnel; it does not replace the Pi bridge. **Flash the updated
 `test_rig.ino` before connecting**: the app requires confirmation of the new

@@ -1,31 +1,18 @@
 """
-Pi Bridge: runs on the Raspberry Pi Zero 2 W on the car.
+Pi Bridge: runs on the Raspberry Pi 5 on the car.
 
-Passes text lines between the laptop (over Wi-Fi) and the Teensy (over UART).
+Passes text lines between the laptop (over Wi-Fi) and the Teensy (over USB).
 For the small wall panel, it also maps each raw IMU pitch sample to the two
 saved servo zeros locally, avoiding laptop GUI and Wi-Fi scheduling jitter.
-The Teensy runs test_rig.ino and reads the Pi on Serial2.
+The Teensy runs test_rig.ino and reads the Pi on its USB port.
 
-    laptop rig_control.py  --SSH tunnel--> pi_bridge.py --UART--> Teensy
+    laptop rig_control.py  --SSH tunnel--> pi_bridge.py --USB--> Teensy
                            <--telemetry--                <--------
 
-Wiring (see wiring/wallstreet_wiring.kicad_sch):
-    Pi pin 8  (GPIO14 TXD) -> Teensy 7 (RX2)
-    Pi pin 10 (GPIO15 RXD) <- Teensy 8 (TX2)
-    Pi GND -> common GND. Both sides are 3.3 V, no level shifter needed.
+Wiring: one USB cable, Pi 5 USB-A port -> Teensy micro-USB. It carries the
+commands, the telemetry and firmware flashing (test_rig/flash_via_pi.sh).
 
-Pi setup (once):
-    1. sudo raspi-config -> Interface Options -> Serial Port:
-         "login shell over serial?" -> No
-         "serial port hardware enabled?" -> Yes
-       Then reboot. (If the login shell stays on, the Pi's boot messages get
-       sent to the Teensy as commands.)
-    2. sudo apt install python3-serial
-    3. Copy this folder to the Pi, e.g. /home/pi/pi_bridge
-    4. Test:  python3 pi_bridge.py
-    5. Start on boot:
-         sudo cp pi_bridge.service /etc/systemd/system/
-         sudo systemctl enable --now pi_bridge
+Pi setup (once), from the laptop:  pi_bridge/setup_pi5.sh
 
 In rig_control.py, pick "Wi-Fi: Pi ..." in the port list and Connect.
 
@@ -54,15 +41,17 @@ import time
 import serial
 from wall_tracker import WallTracker
 
-UART_PORT = "/dev/serial0"     # the Pi's GPIO14/15 UART
-BAUD = 1000000                 # same as test_rig.ino; update both together
+# This robot's Teensy, by USB serial number, so another Teensy is never driven by mistake.
+UART_PORT = "/dev/serial/by-id/usb-Teensyduino_USB_Serial_16728930-if00"
+BAUD = 1000000                 # ignored over USB
 TCP_PORT = 8765                # same as PI_PORT in rig_control.py
 TCP_BIND = "127.0.0.1"         # SSH tunnel only
 
 
 class Bridge:
     def __init__(self, uart_port, baud, tcp_port):
-        self.uart = serial.Serial(uart_port, baud, timeout=0.1)
+        self.uart = serial.Serial(uart_port, baud, timeout=0.1, write_timeout=0.2, exclusive=True)
+        self.uart.reset_input_buffer()
         self.tcp_port = tcp_port
         self.client = None
         self.lock = threading.Lock()
@@ -131,7 +120,7 @@ class Bridge:
                 if self.last_teensy_telemetry_s is not None:
                     gap_s = received_s - self.last_teensy_telemetry_s
                     if gap_s > .12:
-                        print(f"Teensy UART telemetry gap: {gap_s*1000:.0f} ms", flush=True)
+                        print(f"Teensy telemetry gap: {gap_s*1000:.0f} ms", flush=True)
                 self.last_teensy_telemetry_s = received_s
                 parts = line.decode("ascii", "replace").strip().split(",")
                 if len(parts) >= 16:
@@ -145,8 +134,14 @@ class Bridge:
                         if not self.latest_armed and (tracker.rear_pct > 0 or tracker.front_pct > 0):
                             raise ValueError("Teensy ESC arm lost")
                         self.write_uart(tracker.command_for_telemetry(line))
+                        if tracker.climb_note:
+                            note, tracker.climb_note = tracker.climb_note, None
+                            self.to_client(f"# pi: climb {note}\n".encode())
+                            print(f"wall climb {note}", flush=True)
                     except (ValueError, OSError) as error:
                         self.stop_wall(str(error))
+            elif line.startswith(b"# gimbal track"):
+                print(line.decode("ascii", "replace").strip(), flush=True)
             elif line.startswith(b"# softfall") or line.startswith(b"# unknown command"):
                 self.softfall_message(line.decode("ascii", "replace").strip())
             with self.lock:
@@ -166,6 +161,8 @@ class Bridge:
         elif text.startswith("# softfall switched"):
             self.to_client(b"# pi: softfall switched\n")
             print("soft fall: below trigger angle, gimbals switched", flush=True)
+        elif text.startswith("# softfall front jump"):
+            print("soft fall: " + text[len("# softfall "):], flush=True)
         elif text.startswith("# softfall rear cut"):
             print("soft fall: tipping, rear cut", flush=True)
         elif text.startswith("# softfall done:"):
@@ -241,6 +238,34 @@ class Bridge:
                     self.wall_tracker.set_thrust(float(parts[2]), float(parts[3]))
             except ValueError as error:
                 self.stop_wall(str(error))
+        elif parts[:2] == ["!wall", "steer"]:
+            try:
+                if len(parts) != 3:
+                    raise ValueError("expected one steering angle")
+                with self.lock:
+                    if self.wall_tracker is None:
+                        raise ValueError("wall tracking is not active")
+                    self.wall_tracker.set_steer(float(parts[2]))
+            except ValueError as error:      # never stop the motors over steering
+                self.to_client(f"# pi: steering refused: {error}\n".encode())
+        elif parts == ["!wall", "flipdown"]:
+            with self.lock:                  # done on the next IMU sample; refusal keeps the climb running
+                if self.wall_tracker is not None:
+                    self.wall_tracker.flipdown_requested = True
+        elif parts == ["!wall", "toclimb"]:
+            with self.lock:                  # done on the next IMU sample; refusal keeps the flip-up running
+                if self.wall_tracker is not None:
+                    self.wall_tracker.climb_requested = True
+        elif parts[:2] == ["!wall", "climb"]:
+            try:
+                if len(parts) != 3:
+                    raise ValueError("expected one climb angle")
+                with self.lock:
+                    if self.wall_tracker is None:
+                        raise ValueError("wall tracking is not active")
+                    self.wall_tracker.set_climb_angle(float(parts[2]))
+            except ValueError as error:      # keep the current angle: stopping would drop the robot
+                self.to_client(f"# pi: climb angle refused: {error}\n".encode())
         elif parts[:2] == ["!wall", "pflip"]:
             try:
                 if len(parts) != 4 + 91:
@@ -328,7 +353,7 @@ class Bridge:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Wi-Fi <-> Teensy UART bridge for the car.")
+    ap = argparse.ArgumentParser(description="Wi-Fi <-> Teensy USB bridge for the car.")
     ap.add_argument("--uart", default=UART_PORT)
     ap.add_argument("--baud", type=int, default=BAUD)
     ap.add_argument("--port", type=int, default=TCP_PORT)

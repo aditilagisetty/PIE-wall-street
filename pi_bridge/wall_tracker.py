@@ -4,17 +4,28 @@ import time
 
 ANGLE_MIN_DEG = -10.0
 ANGLE_MAX_DEG = 100.0
-FRONT_STAGE_END_DEG = {"staged": 30.0, "staged_45": 45.0}
+FRONT_STAGE_END_DEG = {"staged": 30.0, "staged_35": 35.0, "staged_45": 45.0}
 BACKOUT_START_OFFSET_DEG = 180.0   # rear at chassis 90°: up mark + 180°
 BACKOUT_GROUND_US = 2400.0         # rear at chassis 0° (on the ground)
 BACKOUT_FRONT_CCW_DEG = 70.0       # front: wall-facing + 70° CCW at every angle (≈ prop pointing straight up)
 GIMBAL_DEG_PER_US = 0.150
-TRACK_MODES = ("staged", "staged_45", "both_wall", "backout", "softfall")
-SOFTFALL_TRIGGER_DEG = 85.0       # soft fall: below this chassis angle both gimbals switch
-SOFTFALL_REAR_CUT_DEG = 88.0      # soft fall: once the rear is pulling, below this angle it turns off for good
+TRACK_MODES = ("staged", "staged_35", "staged_45", "both_wall", "backout", "softfall", "climb")
+CLIMB_MAX_DEG = 90.0               # wall climb: 0° = both props push into the wall, 90° = both push straight up
+CLIMB_MIN_CHASSIS_DEG = 60.0       # below this it cannot be on the wall: HOLD is refused (stray key press)
+CLIMB_CHASSIS_DEG = 90.0           # wall climb: aim as if the chassis is always flat on the wall (the IMU reads low after a flip)
+FLIPDOWN_READS_DEG = (82.0, 98.0)  # climb -> soft fall only while the IMU reads about vertical; that reading becomes 90°
+FLIPDOWN_REAR_OFF_S = 0.8          # rear prop spins down this long before its servo swings round
+FLIPDOWN_REAR_DPS = 120.0
+FLIPDOWN_SETTLE_S = 0.4
+CLIMB_STEER_MAX_DEG = 20.0         # wall climb: biggest front-wheel steering angle, + = left
+CLIMB_RATE_DPS = 60.0              # wall climb: both gimbals glide to a new angle together at this rate
+SOFTFALL_TRIGGER_DEG = 80.0       # soft fall: below this chassis angle both gimbals switch
+SOFTFALL_REAR_CUT_DEG = 80.0      # soft fall: once the rear is pulling, below this angle it turns off for good
+SOFTFALL_TIP_DPS = 8.0             # soft fall: once the rear is pulling, falling faster than this...
+SOFTFALL_TIP_HOLD_S = 0.02         # ...for this long starts the front's fall tracking early (Teensy only; else at the trigger)
 SOFTFALL_OFF_DEG = 10.0           # soft fall: at or below this chassis angle both motors stop
-SOFTFALL_START_FRONT_CCW_DEG = 65.0  # soft fall on the wall: front = wall-facing + 65° CCW
-SOFTFALL_FRONT_CCW_DEG = 55.0     # soft fall after the switch: front = wall-facing + 55° CCW
+SOFTFALL_START_FRONT_CCW_DEG = 72.0  # soft fall on the wall: front = wall-facing + 72° CCW
+SOFTFALL_FRONT_CCW_DEG = 85.0     # soft fall once tipping: front = wall-facing + 85° CCW, followed all the way down
 
 
 def pulse_from_marks(up_us, wall_us, angle_from_up_deg):
@@ -55,24 +66,28 @@ def away_rear_pulse(up_us, wall_us, chassis_deg):
     return pulse
 
 
-def rear_pulse_for_mode(up_us, wall_us, chassis_deg, mode):
+def rear_pulse_for_mode(up_us, wall_us, chassis_deg, mode, climb_deg=0.0):
+    if mode == "climb":               # thrust turned climb_deg from into-the-wall toward up
+        return pulse_from_marks(up_us, wall_us, 90.0 - CLIMB_CHASSIS_DEG + climb_deg)
     if mode == "softfall":            # before the switch: pulling away from the wall
         return away_rear_pulse(up_us, wall_us, max(chassis_deg, SOFTFALL_TRIGGER_DEG))
-    if mode == "softfall_down":       # after the switch: facing the wall
-        return pulse_from_marks(up_us, wall_us, 90.0 - chassis_deg)
+    if mode == "softfall_down":       # after the switch: rear is off and its servo stays put
+        return away_rear_pulse(up_us, wall_us, SOFTFALL_TRIGGER_DEG)
     if mode == "backout":
         return backout_rear_pulse(up_us, wall_us, chassis_deg)
     return pulse_from_marks(up_us, wall_us, 90.0 - chassis_deg)
 
 
-def front_ccw_from_up(raw_pitch_deg, mode="staged"):
+def front_ccw_from_up(raw_pitch_deg, mode="staged", climb_deg=0.0):
     """Keep the motor face at world 180° (thrust toward wall) after Flip-up."""
     if not math.isfinite(raw_pitch_deg) or not 0 <= raw_pitch_deg <= 90:
         raise ValueError("Raw IMU pitch outside 0–90° wall-tracking range")
     if mode not in (*TRACK_MODES, "softfall_down"):
         raise ValueError("Unknown front-servo mode")
+    if mode == "climb":               # same thrust direction as the rear
+        return 90.0 - CLIMB_CHASSIS_DEG + climb_deg
     if mode == "softfall_down":
-        return 90.0 - raw_pitch_deg + SOFTFALL_FRONT_CCW_DEG
+        return 90.0 - raw_pitch_deg + SOFTFALL_FRONT_CCW_DEG     # follows the angle: fixed direction in the room
     if mode == "softfall":            # soft fall on the wall, before the switch
         return 90.0 - raw_pitch_deg + SOFTFALL_START_FRONT_CCW_DEG
     if mode == "backout":
@@ -88,11 +103,11 @@ def front_ccw_from_up(raw_pitch_deg, mode="staged"):
     return 90.0 - raw_pitch_deg
 
 
-def front_pulse_from_up_down(up_us, down_us, chassis_deg, mode="staged"):
+def front_pulse_from_up_down(up_us, down_us, chassis_deg, mode="staged", climb_deg=0.0):
     """Start at the 90° midpoint and compensate for chassis pitch."""
     if not all(math.isfinite(v) and 500 <= v <= 2500 for v in (up_us, down_us)):
         raise ValueError("Save valid front up/down servo marks")
-    pulse = up_us + (down_us - up_us) * front_ccw_from_up(chassis_deg, mode) / 180.0
+    pulse = up_us + (down_us - up_us) * front_ccw_from_up(chassis_deg, mode, climb_deg) / 180.0
     if not 500 <= pulse <= 2500:
         raise ValueError("Front servo target exceeds 500–2500 µs")
     return pulse
@@ -123,11 +138,25 @@ class WallTracker:
             if front_mode == "softfall":
                 front_pulse_from_up_down(front_zero_us, front_down_us, test_angle, "softfall_down")
                 rear_pulse_for_mode(rear_zero_us, rear_wall_us, test_angle, "softfall_down")
+            if front_mode == "climb":
+                front_pulse_from_up_down(front_zero_us, front_down_us, test_angle, front_mode, CLIMB_MAX_DEG)
+                rear_pulse_for_mode(rear_zero_us, rear_wall_us, test_angle, front_mode, CLIMB_MAX_DEG)
         if not math.isfinite(imu_zero_raw_deg):
             raise ValueError("Invalid IMU zero")
         self.front_mode = front_mode
         self.imu_zero_raw_deg = imu_zero_raw_deg
         self.rear_pct = self.front_pct = 0.0
+        self.climb_target_deg = self.climb_deg = 0.0   # wall climb always starts pushing into the wall
+        self.climb_step_s = time.monotonic()
+        self.track_sent_mode = None    # front_mode of the last "k" line sent to the Teensy
+        self.steer_deg = 0.0           # front wheels, + = left; only wall climb may change it
+        self.flipdown_requested = False
+        self.flipdown = False          # climb -> soft fall poses, until front_mode becomes "softfall"
+        self.climb_rear_deg = 0.0      # rear's own angle during that (else it equals climb_deg)
+        self.flipdown_rear_off_s = None
+        self.flipdown_posed_s = None
+        self.climb_requested = False   # set by the bridge, done on the next IMU sample
+        self.climb_note = None         # "active" or "refused: ..." for the laptop
         self.pflip = None          # (rear_pct, ramp_s, front_pct_by_degree[0..90]) when active
         self.pflip_start_s = 0.0
         self.softfall = None       # (front, rear, front_ramp, rear_ramp, final_front, final_ramp, final_delay, rear_hold)
@@ -141,13 +170,110 @@ class WallTracker:
     def heartbeat(self):
         self.last_client_s = time.monotonic()
 
+    def set_steer(self, steer_deg):
+        """Front-wheel steering while on the wall; straight ahead in every other mode."""
+        if self.front_mode != "climb" or self.flipdown:
+            raise ValueError("steering works only during wall climb")
+        if not math.isfinite(steer_deg) or abs(steer_deg) > CLIMB_STEER_MAX_DEG:
+            raise ValueError(f"steering must be within ±{CLIMB_STEER_MAX_DEG:g}°")
+        self.steer_deg = steer_deg
+
+    def set_climb_angle(self, climb_deg):
+        """Wall climb: turn both thrusts this far from into-the-wall toward straight up."""
+        if self.front_mode != "climb":
+            raise ValueError("Start wall climb first")
+        if self.flipdown:
+            raise ValueError("flip down is running")
+        if not math.isfinite(climb_deg) or not 0 <= climb_deg <= CLIMB_MAX_DEG:
+            raise ValueError(f"climb angle must be 0–{CLIMB_MAX_DEG:g}°")
+        self.climb_target_deg = climb_deg
+
+    def _flip_to_climb(self, theta_deg):
+        """P flip-up -> wall climb without disarming: same gimbal pose (both into the wall), same thrust."""
+        self.climb_requested = False
+        if self.front_mode not in FRONT_STAGE_END_DEG or self.pflip is None:
+            self.climb_note = "refused: P flip-up is not running"
+            return
+        if theta_deg < CLIMB_MIN_CHASSIS_DEG:
+            self.climb_note = f"refused: chassis is at {theta_deg:.0f}°, needs {CLIMB_MIN_CHASSIS_DEG:g}°"
+            return
+        try:
+            for angle in (0, 45, 90):
+                for climb in (0.0, CLIMB_MAX_DEG):
+                    rear_pulse_for_mode(self.rear_zero_us, self.rear_wall_us, angle, "climb", climb)
+                    front_pulse_from_up_down(self.front_zero_us, self.front_down_us, angle, "climb", climb)
+        except ValueError as error:
+            self.climb_note = f"refused: {error}"
+            return
+        self.climb_deg = self.climb_target_deg = 0.0
+        self.climb_step_s = time.monotonic()
+        self.pflip = None                # rear_pct and front_pct keep their last values
+        self.front_mode = "climb"
+        self.climb_note = "active"
+
+    def _start_flipdown(self, reading_deg):
+        """Wall climb -> soft fall start pose, motors still running. The laptop ramps the thrusts."""
+        self.flipdown_requested = False
+        lo, hi = FLIPDOWN_READS_DEG
+        if self.front_mode != "climb" or self.flipdown:
+            self.climb_note = "flipdown refused: wall climb is not running"
+        elif not lo <= reading_deg <= hi:
+            self.climb_note = f"flipdown refused: IMU reads {reading_deg:.0f}°, needs {lo:g}–{hi:g}° (robot upright on the wall)"
+        else:
+            try:
+                for angle in (0, 45, 90):
+                    for mode in ("softfall", "softfall_down"):
+                        rear_pulse_for_mode(self.rear_zero_us, self.rear_wall_us, angle, mode)
+                        front_pulse_from_up_down(self.front_zero_us, self.front_down_us, angle, mode)
+            except ValueError as error:
+                self.climb_note = f"flipdown refused: {error}"
+                return
+            self.flipdown = True
+            self.steer_deg = 0.0
+            self.climb_target_deg = SOFTFALL_START_FRONT_CCW_DEG
+            self.climb_note = "flipdown started"
+
+    def _step_flipdown(self, reading_deg, dt, now):
+        """Swing the rear round only once its motor has been off a while; then hand over to soft fall."""
+        if self.rear_pct > 0:
+            self.flipdown_rear_off_s = None
+        elif self.flipdown_rear_off_s is None:
+            self.flipdown_rear_off_s = now
+        # the rear's soft fall pose, in this mode's degrees
+        target = ((away_rear_pulse(self.rear_zero_us, self.rear_wall_us, 90.0) - self.rear_zero_us)
+                  / (self.rear_wall_us - self.rear_zero_us) * 90.0)
+        if self.flipdown_rear_off_s is not None and now - self.flipdown_rear_off_s >= FLIPDOWN_REAR_OFF_S:
+            step = FLIPDOWN_REAR_DPS * dt
+            self.climb_rear_deg += min(step, max(-step, target - self.climb_rear_deg))
+        if self.climb_rear_deg != target or self.climb_deg != self.climb_target_deg:
+            self.flipdown_posed_s = None
+            return
+        if self.flipdown_posed_s is None:
+            self.flipdown_posed_s = now
+        lo, hi = FLIPDOWN_READS_DEG
+        if now - self.flipdown_posed_s >= FLIPDOWN_SETTLE_S and lo <= reading_deg <= hi:
+            self.imu_zero_raw_deg += 90.0 - reading_deg   # upright on the wall now = 90° for the fall
+            self.flipdown = False
+            self.front_mode = "softfall"
+            self.climb_note = "flipdown ready"
+
+    def step_climb(self, now=None):
+        now = time.monotonic() if now is None else now
+        dt = min(.1, max(0.0, now - self.climb_step_s))
+        step = CLIMB_RATE_DPS * dt
+        self.climb_step_s = now
+        self.climb_deg += min(step, max(-step, self.climb_target_deg - self.climb_deg))
+        if not self.flipdown:
+            self.climb_rear_deg = self.climb_deg
+        return dt
+
     def set_pflip(self, rear_pct, ramp_s, front_table_pct):
         """Angle-based front thrust computed here on every IMU sample (no laptop in the loop).
 
         front_table_pct[i] is the front ESC % at chassis angle i degrees, i = 0..90.
         Both ESCs ease in from 0 over ramp_s seconds from this call.
         """
-        if self.front_mode in ("backout", "softfall"):
+        if self.front_mode in ("backout", "softfall", "climb"):
             raise ValueError("P flip-up is not available in this mode")
         table = [float(v) for v in front_table_pct]
         if len(table) != 91:
@@ -181,8 +307,8 @@ class WallTracker:
         On the wall the front faces the wall and the rear pulls away from it:
         front eases 0 -> front_pct over front_ramp_s, then rear 0 -> rear_pct
         over rear_ramp_s. The first sample with the chassis below
-        SOFTFALL_TRIGGER_DEG latches the gimbal switch: the rear turns to face
-        the wall and the front turns to its second pose. Thrust does not wait for
+        SOFTFALL_TRIGGER_DEG latches the gimbal switch: the rear servo holds
+        still and the front turns to its second pose. Thrust does not wait for
         it: final_delay_s after the rear starts ramping, the front ramps to
         final_front_pct over final_ramp_s. The rear holds rear_pct for rear_hold_s
         after its ramp, then goes to 0; it goes to 0 earlier, for good, as soon as the
@@ -210,25 +336,41 @@ class WallTracker:
 
     def gimbal_fw(self, control_theta, mode):
         """(rear, front) gimbal targets in firmware degrees, the units of the Teensy "s" command."""
-        rear_pulse = rear_pulse_for_mode(self.rear_zero_us, self.rear_wall_us, control_theta, mode)
-        front_pulse = front_pulse_from_up_down(self.front_zero_us, self.front_down_us, control_theta, mode)
+        rear_pulse = rear_pulse_for_mode(self.rear_zero_us, self.rear_wall_us, control_theta, mode,
+                                         self.climb_rear_deg)
+        front_pulse = front_pulse_from_up_down(self.front_zero_us, self.front_down_us, control_theta, mode,
+                                               self.climb_deg)
         rear_fw = (rear_pulse - 1500) * GIMBAL_DEG_PER_US - self.rear_fw_zero
         front_fw = -((front_pulse - 1500) * GIMBAL_DEG_PER_US - self.front_fw_zero)
         return rear_fw, front_fw
 
-    def _straight_gimbal_line(self, servo, mode, lo_deg):
-        """(a, b) with target = a + b * angle for angle in [lo_deg, 90]; refuses a path that is not straight."""
+    def _straight_gimbal_line(self, servo, mode, lo_deg, hi_deg=90.0):
+        """(a, b) with target = a + b * angle for angle in [lo_deg, hi_deg]; refuses a path that is not straight."""
         def at(angle):
             return self.gimbal_fw(angle, mode)[servo]
-        v_lo, v_hi = at(lo_deg), at(90.0)
-        b = (v_hi - v_lo) / (90.0 - lo_deg)
-        a = v_hi - 90.0 * b
-        for angle in (lo_deg + (90.0 - lo_deg) * f for f in (.25, .5, .75)):
+        v_lo, v_hi = at(lo_deg), at(hi_deg)
+        b = (v_hi - v_lo) / (hi_deg - lo_deg)
+        a = v_hi - hi_deg * b
+        for angle in (lo_deg + (hi_deg - lo_deg) * f for f in (.25, .5, .75)):
             if abs(at(angle) - (a + b * angle)) > 1e-6:
-                raise ValueError("soft-fall gimbal path is not a straight line; the Teensy cannot run it")
+                raise ValueError("gimbal path is not a straight line; the Teensy cannot run it")
         if max(abs(v_lo), abs(v_hi)) > 270:
             raise ValueError("Wall-facing servo command exceeds Teensy range")
         return a, b
+
+    def teensy_track_command(self):
+        """The Teensy "k" line for the current mode: in flip-up it aims both gimbals on every IMU sample.
+
+        Same targets as command_for_pitch, as straight lines. Empty "k" hands the gimbals back to "s".
+        """
+        if self.front_mode not in FRONT_STAGE_END_DEG:
+            return b"k\n"
+        end = FRONT_STAGE_END_DEG[self.front_mode]
+        numbers = (self.imu_zero_raw_deg, end,
+                   *self._straight_gimbal_line(0, self.front_mode, 0.0),
+                   *self._straight_gimbal_line(1, self.front_mode, 0.0, end),
+                   *self._straight_gimbal_line(1, self.front_mode, end))
+        return ("k " + " ".join(f"{v:.6f}" for v in numbers) + "\n").encode("ascii")
 
     def teensy_softfall_command(self, dry=False):
         """The Teensy "f" line that runs the soft fall stored by set_softfall.
@@ -249,7 +391,7 @@ class WallTracker:
                    *self._straight_gimbal_line(0, "softfall_down", 0.0),
                    *self._straight_gimbal_line(1, "softfall", 0.0),
                    *self._straight_gimbal_line(1, "softfall_down", 0.0),
-                   *self.softfall]
+                   *self.softfall, SOFTFALL_TIP_DPS, SOFTFALL_TIP_HOLD_S]
         self.softfall_on_teensy = True
         return ("f " + " ".join(f"{v:.6f}" for v in numbers) + "\n").encode("ascii")
 
@@ -285,6 +427,8 @@ class WallTracker:
             raise ValueError("manual thrust refused while soft fall is running")
         if not all(math.isfinite(v) and 0 <= v <= 100 for v in (rear_pct, front_pct)):
             raise ValueError("ESC percentages must be 0–100")
+        if self.flipdown:
+            rear_pct = min(rear_pct, self.rear_pct)      # the rear may only go down while it is being turned round
         self.rear_pct, self.front_pct = rear_pct, front_pct
         self.heartbeat()
 
@@ -294,9 +438,16 @@ class WallTracker:
 
     def command_for_pitch(self, raw_pitch_deg):
         theta_deg = self.imu_zero_raw_deg - raw_pitch_deg
+        if self.front_mode == "climb" and math.isfinite(theta_deg):
+            reading_deg = theta_deg
+            if self.flipdown_requested:
+                self._start_flipdown(reading_deg)
+            theta_deg = CLIMB_CHASSIS_DEG      # the operator said it is on the wall: no IMU drift in aim or cutoffs
         if not math.isfinite(theta_deg) or not ANGLE_MIN_DEG <= theta_deg <= ANGLE_MAX_DEG:
             raise ValueError("IMU angle outside -10° to 100° wall-tracking range")
         control_theta = min(90.0, max(0.0, theta_deg))
+        if self.climb_requested:
+            self._flip_to_climb(theta_deg)
         front_mode = self.front_mode
         if self.softfall is not None:
             if theta_deg <= SOFTFALL_OFF_DEG:     # the bridge turns this into an immediate STOP
@@ -305,17 +456,21 @@ class WallTracker:
             self.rear_pct, self.front_pct = self.softfall_pct(theta_deg)
             if self.softfall_switch_s is not None:
                 front_mode = "softfall_down"
+        if front_mode == "climb":
+            dt = self.step_climb()
+            if self.flipdown:
+                self._step_flipdown(reading_deg, dt, time.monotonic())
         rear_fw, front_fw = self.gimbal_fw(control_theta, front_mode)
         if abs(rear_fw) > 270 or abs(front_fw) > 270:
             raise ValueError("Wall-facing servo command exceeds Teensy range")
         if self.pflip is not None:
             self.rear_pct, self.front_pct = self.pflip_pct(control_theta)
         self.last_imu_s = time.monotonic()
-        # The fifth Teensy `s` field is front-wheel steering. Always command
-        # straight ahead during wall tracking, including powered P flip-up.
+        # The fifth Teensy `s` field is front-wheel steering: straight ahead
+        # except while the operator steers during wall climb.
         # Teensy applies its separately saved left/right steering trims.
         return (f"s {rear_fw:.4f} {front_fw:.4f} {self.rear_pct:.4f} "
-                f"{self.front_pct:.4f} 0.0000\n").encode("ascii")
+                f"{self.front_pct:.4f} {self.steer_deg if self.front_mode == 'climb' else 0.0:.4f}\n").encode("ascii")
 
     def command_for_telemetry(self, line):
         parts = line.decode("ascii", "replace").strip().split(",")
@@ -328,4 +483,10 @@ class WallTracker:
                 raise ValueError("IMU pitch unavailable")
             self.last_imu_s = time.monotonic()
             return b"h\n"
-        return self.command_for_pitch(float(parts[10]))
+        command = self.command_for_pitch(float(parts[10]))
+        if self.track_sent_mode != self.front_mode:
+            # entering flip-up, or leaving it: tell the Teensy who aims the gimbals
+            if self.front_mode in FRONT_STAGE_END_DEG or self.track_sent_mode in FRONT_STAGE_END_DEG:
+                command = self.teensy_track_command() + command
+            self.track_sent_mode = self.front_mode
+        return command

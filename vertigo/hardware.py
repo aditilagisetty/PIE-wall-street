@@ -1,4 +1,4 @@
-"""Servo-only transport over the existing SSH/Pi UART bridge and Teensy protocol."""
+"""Servo-only transport over the existing SSH/Pi USB bridge and Teensy protocol."""
 from dataclasses import asdict, dataclass
 import json
 import math
@@ -216,7 +216,7 @@ def validate_trajectory(traj, cal, allow_servo_lag=False):
 
 class PiLink:
     """A single-client connection through the existing loopback-only Pi bridge."""
-    def __init__(self, ssh_host="wall_street_pi_zero", port=8765, servo_only=True):
+    def __init__(self, ssh_host="wall_street_pi5", port=8765, servo_only=True):
         self.ssh_host, self.port = ssh_host, port
         self.servo_only = servo_only
         self.ssh = None
@@ -229,11 +229,14 @@ class PiLink:
         self.timing_queue = queue.Queue(maxsize=256)
         self.zeros = None
         self.zero_version = 0
+        self.steer_zeros = None            # saved front-wheel zeros (left, right), degrees
         self.servo_only_confirmed = False
         self.last_arm_refusal = ""
         self.wall_tracking_confirmed = False
         self.wall_tracking_error = ""
         self.pflip_confirmed = False
+        self.climb_confirmed, self.climb_refused = False, ""
+        self.flipdown_note = ""            # "started", "ready" or "refused: ..."
         self.softfall_confirmed = self.softfall_switched = False
         self.errors = queue.Queue(maxsize=20)
         self.closed = True
@@ -290,7 +293,10 @@ class PiLink:
                 line = raw.decode("ascii", "replace").strip()
                 if line.startswith("# zero:"):
                     try:
-                        values = tuple(float(x) for x in line.split(":", 1)[1].split()[:2])
+                        every = [float(x) for x in line.split(":", 1)[1].split()]
+                        if len(every) >= 4 and all(math.isfinite(x) for x in every[2:4]):
+                            self.steer_zeros = tuple(every[2:4])
+                        values = tuple(every[:2])
                         if len(values) != 2 or not all(math.isfinite(x) for x in values):
                             continue
                         self.zeros = values
@@ -320,6 +326,12 @@ class PiLink:
                             pass
                     if line.startswith("# pi: pflip active"):
                         self.pflip_confirmed = True
+                    if line.startswith("# pi: climb flipdown "):
+                        self.flipdown_note = line[len("# pi: climb flipdown "):].strip()
+                    if line.startswith("# pi: climb active"):
+                        self.climb_confirmed = True
+                    elif line.startswith("# pi: climb refused:"):
+                        self.climb_refused = line.split(":", 2)[-1].strip()
                     if line.startswith("# pi: softfall active"):
                         self.softfall_confirmed = True
                     if line.startswith("# pi: softfall switched"):
@@ -378,7 +390,7 @@ class PiLink:
                   rear_fw_zero, front_fw_zero, imu_zero_raw_deg)
         if not all(math.isfinite(v) for v in values):
             raise HardwareError("Invalid wall-tracking calibration")
-        if front_mode not in ("staged", "staged_45", "both_wall", "backout", "softfall"):
+        if front_mode not in ("staged", "staged_35", "staged_45", "both_wall", "backout", "softfall", "climb"):
             raise HardwareError("Unknown front-servo mode")
         self._send("!wall start " + " ".join(f"{v:.8f}" for v in values) + " " + front_mode)
         deadline = time.monotonic() + .7
@@ -405,6 +417,43 @@ class PiLink:
             raise HardwareError("Soft-fall delay and rear hold must be 0–10 s")
         self.softfall_confirmed = self.softfall_switched = False
         self._send("!wall softfall " + " ".join(f"{v:.4f}" for v in values) + f" {final_delay_s:.4f} {rear_hold_s:.4f}")
+
+    def set_steer_zero(self, wheel, deg):
+        """Front wheel straight-ahead zero: 0 = left, 1 = right. The Teensy saves it and moves the wheel."""
+        self.assert_safe()
+        if wheel not in (0, 1) or not math.isfinite(deg) or abs(deg) > 90:
+            raise HardwareError("Wheel zero must be within ±90°")
+        self._send(f"z {3 + wheel} {deg:.1f}")
+
+    def set_wall_steer(self, steer_deg):
+        """Front-wheel steering during wall climb, degrees, + = left."""
+        if not self.wall_tracking_confirmed:
+            raise HardwareError("Pi wall tracking is not active")
+        if not math.isfinite(steer_deg) or abs(steer_deg) > 20:
+            raise HardwareError("Steering must be within ±20°")
+        self._send(f"!wall steer {steer_deg:.2f}")
+
+    def flip_down(self):
+        """Ask the Pi to go from wall climb to the soft fall start pose; watch flipdown_note."""
+        if not self.wall_tracking_confirmed:
+            raise HardwareError("Pi wall tracking is not active")
+        self.flipdown_note = ""
+        self._send("!wall flipdown")
+
+    def flip_to_climb(self):
+        """Ask the Pi to turn a finished P flip-up into wall climb; watch climb_confirmed / climb_refused."""
+        if not self.wall_tracking_confirmed:
+            raise HardwareError("Pi wall tracking is not active")
+        self.climb_confirmed, self.climb_refused = False, ""
+        self._send("!wall toclimb")
+
+    def set_climb_angle(self, climb_deg):
+        """Wall climb: both thrusts, degrees from into-the-wall (0) toward straight up (90)."""
+        if not self.wall_tracking_confirmed:
+            raise HardwareError("Pi wall tracking is not active")
+        if not math.isfinite(climb_deg) or not 0 <= climb_deg <= 90:
+            raise HardwareError("Climb angle must be 0–90°")
+        self._send(f"!wall climb {climb_deg:.3f}")
 
     def start_pflip(self, rear_pct, ramp_s, front_table_pct):
         """Hand the angle->thrust table to the Pi; it then sets thrust on every IMU sample."""
@@ -483,7 +532,7 @@ class PiLink:
 
 class PoweredPiLink(PiLink):
     """Explicitly selected powered transport; never entered by the default dashboard connection."""
-    def __init__(self, ssh_host="wall_street_pi_zero", port=8765):
+    def __init__(self, ssh_host="wall_street_pi5", port=8765):
         super().__init__(ssh_host, port, servo_only=False)
 
     def assert_safe(self):

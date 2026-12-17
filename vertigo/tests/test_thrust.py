@@ -55,13 +55,13 @@ def test_new_thrust_estimates_keep_known_p_flip_pwm_commands():
     updated = MotorCurves.shared_static(SETTLED)
     rear_us, front_us = p_flip_pulses(previous, P_DEFAULT_BASE_N, P_DEFAULT_EXTRA_N)
     assert P_DEFAULT_BASE_N + P_DEFAULT_EXTRA_N == 17
-    assert rear_us == pytest.approx(previous.rear.pulse_for_manual_bench_thrust(4))
+    assert rear_us == pytest.approx(previous.rear.pulse_for_manual_bench_thrust(5))
     assert front_us[0] == pytest.approx(previous.front.pulse_for_manual_bench_thrust(17))
     assert front_us[-1] == pytest.approx(previous.front.pulse_for_manual_bench_thrust(11))
     assert len(front_us) == 91
     assert all(front_us[i] >= front_us[i + 1] for i in range(90))
     assert updated.front.estimated_thrust_for_pulse(front_us[0]) == pytest.approx(18.14, abs=.05)
-    assert updated.rear.estimated_thrust_for_pulse(rear_us) == pytest.approx(4.84, abs=.05)
+    assert updated.rear.estimated_thrust_for_pulse(rear_us) == pytest.approx(5.54, abs=.05)
     assert updated.front.pulse_for_manual_bench_thrust(17) < front_us[0]
     assert updated.front.thrust_N[-1] == pytest.approx(21.612)
 

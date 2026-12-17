@@ -3,7 +3,7 @@ set -euo pipefail
 
 script_dir=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=5 \
-  -L 127.0.0.1:8765:127.0.0.1:8765 wall_street_pi_zero &
+  -L 127.0.0.1:8765:127.0.0.1:8765 wall_street_pi5 &
 bridge_pid=$!
 trap 'kill "$bridge_pid" 2>/dev/null || true; wait "$bridge_pid" 2>/dev/null || true' EXIT
 

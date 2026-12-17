@@ -28,17 +28,17 @@ CURVE_PATH = HERE.parent / "pi_bridge" / "thrust_curve.csv"
 # angle->ESC% table once; the Pi applies it on every IMU sample (laptop not in loop).
 P_DEFAULT_BASE_N = 11.0
 P_DEFAULT_EXTRA_N = 6.0
-P_REAR_N = 4.0
+P_REAR_N = 5.0
 P_MAX_FRONT_N = 20.0
 P_RAMP_IN_S = 7.0
 LOG_DIR = HERE / "logs"
 
 # Soft fall = reverse flip-up, run on the Teensy (the Pi passes it on). On the wall: front at
-# wall-facing + 65° CCW and ramps to SOFTFALL_FRONT_N, then the rear (pulling away) ramps to
+# wall-facing + 72° CCW and ramps to SOFTFALL_FRONT_N, then the rear (pulling away) ramps to
 # SOFTFALL_REAR_N; SOFTFALL_FINAL_DELAY_S into the rear ramp the front ramps to
 # SOFTFALL_FINAL_FRONT_N. Separately, once the chassis drops below
-# SOFTFALL_TRIGGER_DEG the rear turns to face the wall and the front turns to
-# wall-facing + 55° CCW. The Pi stops both motors at SOFTFALL_OFF_DEG.
+# SOFTFALL_TRIGGER_DEG the rear servo holds still and the front turns to
+# wall-facing + 85° CCW and follows the angle. The Teensy stops both motors at SOFTFALL_OFF_DEG.
 SOFTFALL_FRONT_N = 8.0
 SOFTFALL_REAR_N = 6.0
 SOFTFALL_FRONT_RAMP_S = 3.0
@@ -48,6 +48,21 @@ SOFTFALL_FINAL_RAMP_S = 0.5
 SOFTFALL_FINAL_DELAY_S = 0.8     # front final ramp starts this long after the rear ramp starts
 SOFTFALL_REAR_HOLD_S = 0.5       # rear holds SOFTFALL_REAR_N this long after its ramp, then turns off
 DRY_AUTOS = ("softfall_dry",)
+CLIMB_STEER_DEG, CLIMB_STEER_MAX_DEG = 8.0, 20.0   # front wheels while a steer key is held on the wall
+FLIPDOWN_CONFIRM_S = 3.0         # FLIP DOWN must be pressed twice within this
+FLIPDOWN_FRONT_RAMP_S = 0.05     # the front is already at SOFTFALL_FRONT_N when soft fall takes over
+
+# Wall climb: both props always get the same thrust and the same angle. Angle 0° pushes
+# straight into the wall, 90° pushes straight up. The angle is locked while armed; only thrust changes.
+CLIMB_DEFAULT_N = 12.0             # each motor; below lift-off at the default angle
+CLIMB_DEFAULT_DEG = 65.0
+CLIMB_UP_N, CLIMB_HOLD_N, CLIMB_DOWN_N = 19.0, 17.0, 15.0   # each motor: the UP / HOLD / DOWN buttons
+CLIMB_MIN_CHASSIS_DEG = 60.0       # below this it cannot be on the wall: HOLD is refused (the Pi checks too)
+CLIMB_MAX_N = 20.0                 # each motor
+CLIMB_RAMP_UP_N_PER_S = 2.0
+CLIMB_RAMP_DOWN_N_PER_S = 5.0
+CLIMB_CATCH_N_PER_S = 5.0          # up to HOLD after flip-up, and from DOWN back to HOLD
+ROBOT_WEIGHT_N = 2.694 * 9.81
 
 
 def p_flip_pulses(command_curves, base, extra):
@@ -63,7 +78,7 @@ class WallPanel:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         self.root = root
         root.title("Wall thrust tracking")
-        root.geometry("1180x640")
+        root.geometry("1240x820")
         self.link = None
         self.events = queue.Queue()
         self.zeros = WallZeros.load(ZERO_PATH, HERE / "servo_pulses.json")
@@ -77,6 +92,8 @@ class WallPanel:
         self.closed = False
         self._setting = False
         self._jog_job = None
+        self.wheel_before = None      # wheel zeros before the last click, until the Teensy confirms
+        self.wheel_wait_until = 0.0
         self.auto = None           # None or "p": P flip-up owns the thrust sliders
         self.auto_start = 0.0
         self.free = False          # armed without a tracking mode: laptop sends servo + thrust sliders
@@ -131,9 +148,69 @@ class WallPanel:
         self.softfall_dry_button = ttk.Button(srow, text="Soft fall dry run (no thrust)",
                                               command=lambda: self.soft_fall(dry=True), state="disabled")
         self.softfall_dry_button.pack(side="left", padx=4)
-        ttk.Label(srow, text=f"wall: front {SOFTFALL_FRONT_N:g} N (wall + 65° CCW), rear {SOFTFALL_REAR_N:g} N pulling away; "
-                  f"then front → {SOFTFALL_FINAL_FRONT_N:g} N; below {SOFTFALL_TRIGGER_DEG:g}° rear faces wall").pack(
+        ttk.Label(srow, text=f"wall: front {SOFTFALL_FRONT_N:g} N (wall + 72° CCW), rear {SOFTFALL_REAR_N:g} N pulling away; "
+                  f"then front → {SOFTFALL_FINAL_FRONT_N:g} N; below {SOFTFALL_TRIGGER_DEG:g}° rear servo holds still").pack(
             side="left", padx=6)
+        crow = ttk.Frame(body); crow.pack(fill="x", pady=(4, 0))
+        self.climb_button = ttk.Button(crow, text="Wall climb", command=self.wall_climb, state="disabled")
+        self.climb_button.pack(side="left", padx=4)
+        ttk.Label(crow, text="each motor").pack(side="left", padx=(8, 2))
+        self.climb_n_var = tk.StringVar(value=f"{CLIMB_DEFAULT_N:g}")
+        self.climb_deg_var = tk.StringVar(value=f"{CLIMB_DEFAULT_DEG:g}")
+        n_box = ttk.Spinbox(crow, textvariable=self.climb_n_var, width=6, from_=0, to=CLIMB_MAX_N, increment=.5)
+        n_box.pack(side="left")
+        ttk.Label(crow, text="N     theta (0° = into wall, 90° = straight up)").pack(side="left", padx=2)
+        deg_box = ttk.Spinbox(crow, textvariable=self.climb_deg_var, width=6, from_=0, to=90, increment=5)
+        deg_box.pack(side="left")
+        ttk.Button(crow, text="Apply (Enter)", command=self.apply_climb).pack(side="left", padx=6)
+        for box in (n_box, deg_box):
+            box.bind("<Return>", lambda event: self.apply_climb())
+        self.climb_text = tk.StringVar()
+        ttk.Label(crow, textvariable=self.climb_text).pack(side="left", padx=6)
+        self.climb_target = (CLIMB_DEFAULT_N, CLIMB_DEFAULT_DEG)   # last applied (N each, degrees)
+        self.climb_N = 0.0                           # thrust now, ramping to the target
+        self.climb_tick_s = 0.0
+        for var in (self.climb_n_var, self.climb_deg_var):
+            var.trace_add("write", lambda *_: self._update_climb_preview())
+        self._update_climb_preview()
+        trow = ttk.Frame(body); trow.pack(fill="x", pady=(4, 0))
+        self.climb_presets = {}
+        self.climb_buttons = {}
+        for name, key, default, color in (("UP", "u", CLIMB_UP_N, "#a5d6a7"), ("HOLD", "h", CLIMB_HOLD_N, "#fff59d"),
+                                          ("DOWN", "d", CLIMB_DOWN_N, "#90caf9")):
+            button = tk.Button(trow, text=f"{name} ({key.upper()})", bg=color, width=12, height=2,
+                               font=("TkDefaultFont", 12, "bold"), command=lambda n=name: self.climb_go(n))
+            button.pack(side="left", padx=(4, 2))
+            self.climb_buttons[name] = button
+            self.climb_presets[name] = tk.StringVar(value=f"{default:g}")
+            ttk.Entry(trow, textvariable=self.climb_presets[name], width=5).pack(side="left")
+            ttk.Label(trow, text="N").pack(side="left", padx=(2, 10))
+            root.bind_all(f"<KeyPress-{key}>", lambda event, n=name: self._climb_key(event, n))
+            root.bind_all(f"<KeyPress-{key.upper()}>", lambda event, n=name: self._climb_key(event, n))
+        tk.Button(trow, text="FLIP DOWN (F) x2", bg="#ffab91", height=2, font=("TkDefaultFont", 12, "bold"),
+                  command=self.flip_down).pack(side="left", padx=(4, 10))
+        for key in ("f", "F"):
+            root.bind_all(f"<KeyPress-{key}>", lambda event: None if isinstance(event.widget, (tk.Entry, ttk.Entry))
+                          else self.flip_down())
+        ttk.Label(trow, text="After P flip-up reaches the wall, HOLD switches to wall climb").pack(side="left", padx=4)
+        self._climb_reset()
+        strow = ttk.Frame(body); strow.pack(fill="x", pady=(4, 0))
+        ttk.Label(strow, text="Steer on the wall (hold):").pack(side="left", padx=4)
+        for text, sign in (("◀ LEFT", 1), ("RIGHT ▶", -1)):
+            button = tk.Button(strow, text=text, width=10, bg="#e1bee7", font=("TkDefaultFont", 11, "bold"))
+            button.pack(side="left", padx=2)
+            button.bind("<ButtonPress-1>", lambda event, s=sign: self.steer(s))
+            button.bind("<ButtonRelease-1>", lambda event: self.steer(0))
+        self.steer_var = tk.StringVar(value=f"{CLIMB_STEER_DEG:g}")
+        ttk.Entry(strow, textvariable=self.steer_var, width=5).pack(side="left", padx=(8, 2))
+        ttk.Label(strow, text=f"° wheel angle (max {CLIMB_STEER_MAX_DEG:g}). Left / Right arrow keys work too; "
+                  "letting go straightens the wheels.").pack(side="left")
+        self.steer_sign = 0
+        self._steer_release_job = None
+        for key, sign in (("Left", 1), ("Right", -1)):
+            root.bind_all(f"<KeyPress-{key}>", lambda event, s=sign: self._steer_key(event, s))
+            root.bind_all(f"<KeyRelease-{key}>", lambda event, s=sign: self._steer_key_up(s))
+        root.bind("<FocusOut>", lambda event: self.steer(0) if event.widget is root else None)
         self.front_mode = None
 
         self.status = tk.StringVar(value="Disconnected. Motors off.")
@@ -148,6 +225,18 @@ class WallPanel:
         self.zero_text = tk.StringVar()
         ttk.Label(body, textvariable=self.zero_text).pack(anchor="w", pady=(2, 8))
         ttk.Button(body, text="Reset all servo marks", command=self.reset_marks).pack(anchor="w", pady=(0, 5))
+
+        wrow = ttk.Frame(body); wrow.pack(anchor="w", pady=(0, 5))
+        ttk.Label(wrow, text="Front wheels straight-ahead zero (saves right away):").pack(side="left")
+        self.wheel_texts = []
+        for wheel, side in enumerate(("Left", "Right")):
+            ttk.Label(wrow, text=f"{side} wheel").pack(side="left", padx=(14, 3))
+            for text, step in (("◀ 2", -2.0), ("◀ 0.5", -.5)):
+                ttk.Button(wrow, text=text, width=5, command=lambda w=wheel, d=step: self.trim_wheel(w, d)).pack(side="left")
+            self.wheel_texts.append(tk.StringVar(value="—"))
+            ttk.Label(wrow, textvariable=self.wheel_texts[-1], width=7, anchor="center").pack(side="left")
+            for text, step in (("0.5 ▶", .5), ("2 ▶", 2.0)):
+                ttk.Button(wrow, text=text, width=5, command=lambda w=wheel, d=step: self.trim_wheel(w, d)).pack(side="left")
 
         self.pulse_vars = []
         self.pulse_sliders = []
@@ -218,6 +307,278 @@ class WallPanel:
                 f"rear {rear_us:.0f} µs ≈ {rear_n:.1f} new N.")
         except ValueError:
             self.p_pwm_text.set("Enter valid previous-curve base and extra values to preview the P flip PWM.")
+
+    def _climb_inputs(self):
+        try:
+            thrust, deg = float(self.climb_n_var.get()), float(self.climb_deg_var.get())
+        except ValueError:
+            raise ValueError("Wall climb: thrust and theta must be numbers") from None
+        if not 0 <= thrust <= CLIMB_MAX_N or not 0 <= deg <= 90:
+            raise ValueError(f"Wall climb: thrust must be 0–{CLIMB_MAX_N:g} N and theta 0–90°")
+        return thrust, deg
+
+    def _update_climb_preview(self):
+        try:
+            thrust, deg = self._climb_inputs()
+        except ValueError:
+            self.climb_text.set("—")
+            return
+        up, wall = (2 * thrust * f(math.radians(deg)) for f in (math.sin, math.cos))
+        self.climb_text.set(f"up {up:.1f} N of {ROBOT_WEIGHT_N:.1f} N weight, into wall {wall:.1f} N")
+
+    def wall_climb(self):
+        """Both props to the typed theta, motors off. Arm motors locks theta and ramps both motors together."""
+        try:
+            target = self._climb_inputs()
+        except ValueError as error:
+            self.status.set(str(error))
+            return
+        self.start_tracking("climb")
+        if self.tracking and self.front_mode == "climb":
+            self.climb_N = 0.0
+            try:
+                self.link.set_climb_angle(target[1])
+                self.climb_target = target
+            except HardwareError as error:
+                self.stop()
+                self.status.set(str(error))
+
+    def apply_climb(self):
+        if not (self.tracking and self.front_mode == "climb"):
+            self.status.set("Click Wall climb first")
+            return
+        try:
+            target = self._climb_inputs()
+            if self.flipdown:
+                raise ValueError("Flip down is running; only STOP works now")
+            if self.climb_turn is not None:
+                raise ValueError("Still switching to wall climb; wait for theta to finish turning")
+            if self.esc_state != "DISARMED" and target[1] != self.climb_target[1]:
+                self.climb_deg_var.set(f"{self.climb_target[1]:g}")
+                raise ValueError(f"Theta is locked at {self.climb_target[1]:g}° while armed; nothing changed. "
+                                 "Press Enter again to apply the thrust")
+            self.link.set_climb_angle(target[1])
+            self.climb_target = target
+            self.climb_preset = ""
+            self.status.set(f"Wall climb: both going to {target[0]:g} N at {target[1]:g}°"
+                            + ("." if self.esc_state == "ACTIVE" else " (motors off)."))
+        except (HardwareError, ValueError) as error:
+            self.status.set(str(error))
+
+    def _climb_key(self, event, name):
+        if isinstance(event.widget, (tk.Entry, ttk.Entry)):
+            return                                   # typing in a box
+        if self.esc_state == "ACTIVE" and (self.front_mode == "climb" or self.auto == "p"):
+            self.climb_go(name)
+
+    def _climb_preset_N(self, name):
+        try:
+            value = float(self.climb_presets[name].get())
+        except ValueError:
+            raise ValueError(f"{name} thrust must be a number; nothing changed") from None
+        if not 0 <= value <= CLIMB_MAX_N:
+            raise ValueError(f"{name} thrust must be 0–{CLIMB_MAX_N:g} N; nothing changed")
+        return value
+
+    def climb_go(self, name):
+        """UP / HOLD / DOWN: same thrust change on both motors. HOLD also takes over from a finished flip-up."""
+        self.root.focus_set()                        # so the U / H / D keys work afterwards
+        try:
+            thrust = self._climb_preset_N(name)
+            if self.esc_state != "ACTIVE":
+                raise ValueError("Start P flip-up (or Wall climb and arm) first")
+            if self.auto == "p":
+                if name != "HOLD":
+                    raise ValueError("Press HOLD first to switch from flip-up to wall climb")
+                if not self.climb_handover:
+                    self._climb_inputs()             # theta must be valid before switching
+                    if self.angle < CLIMB_MIN_CHASSIS_DEG:
+                        raise ValueError(f"Not on the wall yet: {self.angle:.0f}°, needs {CLIMB_MIN_CHASSIS_DEG:g}°")
+                    self.climb_handover = True
+                    self.climb_handover_s = time.monotonic()
+                    self.climb_turn = self._climb_inputs()[1]
+                    self.link.flip_to_climb()
+                return
+            if self.front_mode != "climb":
+                raise ValueError("Start P flip-up (or Wall climb and arm) first")
+            if self.flipdown:
+                raise ValueError("Flip down is running; only STOP works now")
+            if self.climb_turn is not None:
+                raise ValueError("Still switching to wall climb; wait for theta to finish turning")
+            self.climb_target = (thrust, self.climb_target[1])
+            self.climb_preset = name
+        except (HardwareError, ValueError) as error:
+            self.climb_message = (str(error), time.monotonic() + 2.5)
+            self.status.set(str(error))
+
+    def _steer_key(self, event, sign):
+        if isinstance(event.widget, (tk.Entry, ttk.Entry)):
+            return                                   # moving the cursor in a box
+        if self._steer_release_job is not None:      # key repeat: a release followed at once by a press
+            self.root.after_cancel(self._steer_release_job)
+            self._steer_release_job = None
+        self.steer(sign)
+
+    def _steer_key_up(self, sign):
+        if self.steer_sign == sign and self._steer_release_job is None:
+            self._steer_release_job = self.root.after(60, self._steer_released)
+
+    def _steer_released(self):
+        self._steer_release_job = None
+        self.steer(0)
+
+    def steer(self, sign):
+        """+1 left, -1 right, 0 straight. Only during wall climb; never stops the motors."""
+        if sign == self.steer_sign:
+            return
+        if self.front_mode != "climb" or not self.tracking or self.flipdown:
+            self.steer_sign = 0
+            return
+        try:
+            size = float(self.steer_var.get()) if sign else 0.0
+            if not 0 <= size <= CLIMB_STEER_MAX_DEG:
+                raise ValueError
+            self.link.set_wall_steer(sign * size)
+            self.steer_sign = sign
+        except ValueError:
+            self._climb_say(f"Steering angle must be 0–{CLIMB_STEER_MAX_DEG:g}°; wheels unchanged", 2.5)
+        except HardwareError as error:
+            self._climb_say(str(error), 2.5)
+
+    def flip_down(self):
+        """Wall climb -> soft fall without disarming. Only with the rear wheels on the floor: needs two presses."""
+        if self.front_mode != "climb" or self.flipdown or self.climb_turn is not None:
+            if self.tracking and self.front_mode == "climb":
+                self.climb_message = ("Still turning or already flipping down; wait", time.monotonic() + 2.5)
+            return
+        if self.esc_state == "ARMING":
+            return
+        self.root.focus_set()
+        now = time.monotonic()
+        if now > self.flipdown_confirm_until:
+            self.flipdown_confirm_until = now + FLIPDOWN_CONFIRM_S
+            self._climb_say("Are the rear wheels ON THE FLOOR? The lift stops, so it drops if not. Press FLIP DOWN again within 3 s.",
+                            FLIPDOWN_CONFIRM_S)
+            return
+        self.flipdown_confirm_until = 0.0
+        try:
+            self.steer(0)
+            self.link.flip_down()
+            self.flipdown, self.flipdown_s = "asked", now
+        except HardwareError as error:
+            self._climb_say(str(error))
+
+    def _climb_say(self, text, seconds=4.0):
+        self.climb_message = (text, time.monotonic() + seconds)
+        self.status.set(text)
+
+    def _flipdown_step(self):
+        note, age = self.link.flipdown_note, time.monotonic() - self.flipdown_s
+        if note.startswith("refused"):
+            self.flipdown = None
+            self._climb_say(f"Flip down {note}. Still holding on the wall.")
+        elif self.flipdown == "asked" and note in ("started", "ready"):
+            self.flipdown = "prep"
+            self.climb_message = ("", 0.0)
+        if self.flipdown == "prep" and note == "ready":
+            dry = self.esc_state != "ACTIVE"
+            self.flipdown = None
+            self._close_p_log()
+            self.front_mode = "softfall"
+            self.auto = "softfall_dry" if dry else "softfall"
+            self.arm_button.configure(state="disabled")
+            self.softfall_sent_s = time.monotonic()
+            self.auto_start = self.softfall_sent_s - SOFTFALL_FRONT_RAMP_S + FLIPDOWN_FRONT_RAMP_S
+            self._softfall_start_on_pi(FLIPDOWN_FRONT_RAMP_S)
+            self._softfall_open_log(dry)
+        elif self.flipdown == "asked" and age > 1.0:
+            self.status.set("Flip down: the Pi has not answered. STOP if it does not start.")
+        elif self.flipdown == "prep":
+            self.status.set(f"FLIP DOWN: rear off and turning round, front to {SOFTFALL_FRONT_N:g} N "
+                            f"(front {self.climb_each[1]:.1f} N, rear {self.climb_each[0]:.1f} N). STOP or Esc cuts both motors."
+                            + (" Taking too long: IMU may not read upright. Support it and STOP." if age > 12 else ""))
+
+    def _climb_take_over(self):
+        """The Pi switched from flip-up to wall climb: start from the thrusts the motors have now."""
+        self.climb_handover = False
+        rear_pct, front_pct = self.link.latest["esc_pct"]
+        self.climb_each = [curve.estimated_thrust_for_pulse(1000 + 10 * pct) for curve, pct in
+                           ((self.curves.rear, rear_pct), (self.curves.front, front_pct))]
+        self._close_p_log()
+        self.auto = None
+        self.front_mode = "climb"
+        self.climb_lifted = True
+        self.climb_preset = "HOLD"
+        self.climb_target = (self._climb_preset_N("HOLD"), 0.0)
+        self.climb_N = min(self.climb_each)
+        self.auto_start = self.climb_tick_s = time.monotonic()
+        self._climb_start_log()
+
+    def _climb_start_log(self):
+        try:
+            LOG_DIR.mkdir(exist_ok=True)
+            self.p_log_path = LOG_DIR / f"climb_{datetime.now():%Y%m%d_%H%M%S}.csv"
+            self.p_log_file = open(self.p_log_path, "w", newline="")
+            self.p_log = csv.writer(self.p_log_file)
+            self.p_log.writerow(["t_s", "chassis_deg", "target_N_each", "target_theta_deg", "commanded_N_each",
+                                 "front_teensy_pct", "rear_teensy_pct", "rear_servo_cmd_deg", "front_servo_cmd_deg",
+                                 "ax_g", "ay_g", "az_g", "pitch_rate_dps"])
+        except OSError:
+            self.p_log = self.p_log_file = self.p_log_path = None
+        self.climb_t0_ms = self.link.latest["time_ms"]
+        self._climb_log_samples()
+
+    def _climb_log_samples(self):
+        """One row per Teensy sample (50 Hz). t_s is Teensy time; the last 2.5 s before thrust
+        (t_s < 0) are kept as the standing-still accelerometer reference. On the wall ax points up."""
+        target_N, target_deg = self.climb_target
+        while True:
+            try: d = self.link.telemetry_queue.get_nowait()
+            except queue.Empty: return
+            t = (d["time_ms"] - self.climb_t0_ms) / 1000
+            if not self.p_log or t < -2.5:
+                continue
+            rear_pct, front_pct = d["esc_pct"]
+            g = d["gimbal_deg"]
+            self.p_log.writerow([f"{t:.3f}", f"{self.imu_zero.raw_pitch_zero_deg - d['pitch_deg']:.2f}", f"{target_N:g}",
+                                 f"{target_deg:g}", f"{self.climb_N:.2f}", f"{front_pct:.2f}", f"{rear_pct:.2f}",
+                                 f"{g[0]:.1f}", f"{g[1]:.1f}", *(f"{a:.3f}" for a in d["accel_g"]),
+                                 f"{d['pitch_rate_dps']:.2f}"])
+
+    def _climb_control(self):
+        """Ramp both motors together to the applied thrust."""
+        now = time.monotonic()
+        dt = min(.1, now - self.climb_tick_s)
+        self.climb_tick_s = now
+        target_N, target_deg = self.climb_target
+        for i, side in enumerate(("rear", "front")):
+            value = self.climb_each[i]
+            up = CLIMB_RAMP_UP_N_PER_S
+            if self.flipdown == "prep":
+                target_N = SOFTFALL_FRONT_N if side == "front" else 0.0
+            if self.climb_preset == "HOLD" and self.climb_lifted:
+                up = CLIMB_CATCH_N_PER_S             # catching it, or getting to HOLD after flip-up
+            self.climb_each[i] = value + min(up * dt, max(-CLIMB_RAMP_DOWN_N_PER_S * dt, target_N - value))
+            self.thrust_vars[i].set(self.climb_each[i])
+            self._thrust_changed(side)
+        self.climb_N = min(self.climb_each)
+        if self.climb_N >= CLIMB_DOWN_N:
+            self.climb_lifted = True
+        if self.climb_turn is not None and all(abs(v - target_N) < .05 for v in self.climb_each):
+            # Both motors are at HOLD and still pushing straight into the wall: now turn toward up.
+            self.link.set_climb_angle(self.climb_turn)
+            self.climb_target, target_deg = (target_N, self.climb_turn), self.climb_turn
+            self.climb_turn = None
+        self._climb_log_samples()
+        message, until = self.climb_message
+        if self.flipdown:
+            return                                   # _flipdown_step shows the status
+        if now < until:
+            self.status.set(message)
+            return
+        self.status.set(f"Wall climb {self.climb_preset}: both {self.climb_N:.1f} N (going to {target_N:g} N), theta {target_deg:g}°, "
+                        f"{ {1: 'steering LEFT, ', -1: 'steering RIGHT, '}.get(self.steer_sign, '')}"
+                        f"chassis {self.angle:.1f}°. STOP or Esc cuts both motors.")
 
     def _mode_code(self):
         if self.front_mode == "softfall" and self.link and self.link.softfall_switched:
@@ -318,6 +679,31 @@ class WallPanel:
         except (HardwareError, ValueError, OSError) as error:
             self.status.set(str(error))
 
+    def trim_wheel(self, wheel, step):
+        """Nudge one front wheel's straight-ahead zero; the Teensy moves it and saves it at once."""
+        try:
+            if not self.link or self.link.closed or self.tracking or self.free or self.esc_state != "DISARMED":
+                raise HardwareError("Connect and press STOP before changing the wheel zeros")
+            if self.link.steer_zeros is None:
+                raise HardwareError("Waiting for the Teensy's saved wheel zeros")
+            if time.monotonic() < self.wheel_wait_until:
+                return                                   # last click not confirmed by the Teensy yet
+            new = max(-90.0, min(90.0, self.link.steer_zeros[wheel] + step))
+            self.wheel_before = self.link.steer_zeros
+            self.link.set_steer_zero(wheel, new)
+            self.wheel_wait_until = time.monotonic() + .5
+            self.status.set(f"{('Left', 'Right')[wheel]} wheel zero: sent {new:+.1f}° to the Teensy…")
+        except HardwareError as error:
+            self.status.set(str(error))
+
+    def _show_wheel_zeros(self):
+        zeros = self.link.steer_zeros if self.link and not self.link.closed else None
+        for text, value in zip(self.wheel_texts, zeros or (None, None)):
+            text.set("—" if value is None else f"{value:+.1f}°")
+        if self.wheel_before is not None and zeros is not None and zeros != self.wheel_before:
+            self.wheel_before, self.wheel_wait_until = None, 0.0
+            self.status.set(f"Wheel zeros saved on the Teensy: left {zeros[0]:+.1f}°, right {zeros[1]:+.1f}°.")
+
     def reset_marks(self):
         if self.tracking or self.esc_state != "DISARMED" or (self.link and self.link.latest and self.link.latest["armed"]):
             self.status.set("STOP and disarm before resetting servo marks")
@@ -366,6 +752,7 @@ class WallPanel:
             self.flip_button.configure(state="disabled")
             self.p_button.configure(state="disabled")
             self.softfall_button.configure(state="disabled")
+            self.climb_button.configure(state="disabled")
             self.softfall_dry_button.configure(state="disabled")
             self.both_button.configure(state="disabled")
             self.backout_button.configure(state="disabled")
@@ -379,6 +766,9 @@ class WallPanel:
                 self.status.set("P flip-up: front starts down, reaches wall-facing at 45°, then tracks the wall. Steering holds straight; motors off until armed.")
             elif mode == "backout":
                 self.status.set("Wall backout: both servos follow the IMU. Manual motor arming and thrust sliders are available; P control stays off.")
+            elif mode == "climb":
+                self.status.set("Wall climb: both props turning to theta, motors off. "
+                                "Arm motors locks theta and ramps both motors together.")
             else:
                 self.status.set("Both toward wall: gimbals track the wall from 0°. Steering holds straight; motors off until armed.")
         except (HardwareError, ValueError) as error:
@@ -479,7 +869,7 @@ class WallPanel:
         if dry:
             self.auto = "softfall_dry"
             self.arm_button.configure(state="disabled")
-            self.auto_start = time.monotonic()
+            self.auto_start = self.softfall_sent_s = time.monotonic()
             try:
                 self._softfall_start_on_pi()
             except HardwareError as error:
@@ -493,6 +883,10 @@ class WallPanel:
                 self.stop()
                 self.status.set("Soft fall cancelled; motors not armed.")
                 return
+        self._softfall_open_log(dry)
+
+    def _softfall_open_log(self, dry):
+        _, (front_us, rear_us, final_us) = self._softfall_pcts()
         try:
             LOG_DIR.mkdir(exist_ok=True)
             self.p_log_path = LOG_DIR / f"softfall{'_dry' if dry else ''}_{datetime.now():%Y%m%d_%H%M%S}.csv"
@@ -509,22 +903,22 @@ class WallPanel:
             self.status.set(f"Soft fall running, but log could not be opened: {error}")
             return
         what = "DRY RUN (motors off)" if dry else "arming 3 s, then"
-        self.status.set(f"Soft fall {what}: front {SOFTFALL_FRONT_N:g} N at wall + 65° CCW, rear {SOFTFALL_REAR_N:g} N away; "
-                        f"below {SOFTFALL_TRIGGER_DEG:g}° rear faces wall, front up to {SOFTFALL_FINAL_FRONT_N:g} N. "
+        self.status.set(f"Soft fall {what}: front {SOFTFALL_FRONT_N:g} N at wall + 72° CCW, rear {SOFTFALL_REAR_N:g} N away; "
+                        f"below {SOFTFALL_TRIGGER_DEG:g}° rear servo holds still, front up to {SOFTFALL_FINAL_FRONT_N:g} N. "
                         f"Both motors off at {SOFTFALL_OFF_DEG:g}°, or STOP / Esc.")
 
-    def _softfall_start_on_pi(self):
+    def _softfall_start_on_pi(self, front_ramp_s=SOFTFALL_FRONT_RAMP_S):
         (front_pct, rear_pct, final_pct), _ = self._softfall_pcts()
         if self.auto == "softfall_dry":
             front_pct = rear_pct = final_pct = 0.0
-        self.link.start_softfall(front_pct, rear_pct, SOFTFALL_FRONT_RAMP_S, SOFTFALL_REAR_RAMP_S,
+        self.link.start_softfall(front_pct, rear_pct, front_ramp_s, SOFTFALL_REAR_RAMP_S,
                                  final_pct, SOFTFALL_FINAL_RAMP_S, SOFTFALL_FINAL_DELAY_S,
                                  SOFTFALL_REAR_HOLD_S)
 
     def _softfall_control(self):
         """Display and log only; the Teensy runs the sequence."""
         t = time.monotonic() - self.auto_start
-        if not self.link.softfall_confirmed and t > 0.7:
+        if not self.link.softfall_confirmed and time.monotonic() - self.softfall_sent_s > 0.7:
             raise HardwareError("Soft fall not confirmed; flash the updated Teensy firmware and deploy the updated pi_bridge")
         rear_pct, front_pct = self.link.latest["esc_pct"]
         rear, front = (curve.estimated_thrust_for_pulse(1000 + 10 * pct) for curve, pct in
@@ -538,7 +932,7 @@ class WallPanel:
             self.p_log.writerow([f"{t:.3f}", f"{self.angle:.2f}", int(switched), f"{front:.3f}", f"{rear:.3f}",
                                  f"{front_pct:.2f}", f"{rear_pct:.2f}", f"{g[0]:.1f}", f"{g[1]:.1f}"])
         if t < SOFTFALL_FRONT_RAMP_S:
-            phase = "front ramping (wall + 65° CCW)"
+            phase = "front ramping (wall + 72° CCW)"
         elif t < SOFTFALL_FRONT_RAMP_S + SOFTFALL_FINAL_DELAY_S:
             phase = "rear ramping (pulling away)"
         elif t < SOFTFALL_FRONT_RAMP_S + SOFTFALL_REAR_RAMP_S:
@@ -549,11 +943,22 @@ class WallPanel:
             phase = f"front at {SOFTFALL_FINAL_FRONT_N:g} N, rear off"
         if t > SOFTFALL_FRONT_RAMP_S and self.angle < SOFTFALL_REAR_CUT_DEG:
             phase = f"tipping (below {SOFTFALL_REAR_CUT_DEG:g}°), rear cut"
-        phase += (f"; below {SOFTFALL_TRIGGER_DEG:g}°: rear facing wall" if switched
+        phase += (f"; below {SOFTFALL_TRIGGER_DEG:g}°: rear servo holding still" if switched
                   else f"; gimbals switch below {SOFTFALL_TRIGGER_DEG:g}°")
         label = "Soft fall DRY RUN, motors off" if self.auto == "softfall_dry" else "Soft fall"
         self.status.set(f"{label} (on Teensy): {phase}. Angle {self.angle:.1f}°, front {front:.2f} N, "
                         f"rear {rear:.2f} N. STOP or Esc to disarm.")
+
+    def _climb_reset(self):
+        self.climb_each = [0.0, 0.0]                 # rear, front thrust now
+        self.climb_handover = False                  # HOLD pressed during P flip-up, waiting for the Pi
+        self.climb_lifted = False                    # thrust has been near HOLD: go back to HOLD quickly
+        self.climb_turn = None                       # theta to turn to once both motors reach HOLD
+        self.climb_preset = ""
+        self.climb_message = ("", 0.0)
+        self.steer_sign = 0                          # 1 = left, -1 = right
+        self.flipdown = None                         # None, "asked" or "prep": on the way to soft fall
+        self.flipdown_s = self.flipdown_confirm_until = 0.0
 
     def _close_p_log(self):
         if self.p_log_file:
@@ -572,6 +977,8 @@ class WallPanel:
         try:
             if not self.tracking or self.esc_state != "DISARMED":
                 raise HardwareError("Start wall tracking before arming")
+            if self.flipdown or self.auto in DRY_AUTOS:
+                raise HardwareError("Dry run in progress; press STOP first")
             if any(v.get() > .01 for v in self.thrust_vars):
                 raise HardwareError("Set both thrust sliders to zero before arming")
             self.link.assert_safe()
@@ -586,6 +993,10 @@ class WallPanel:
             if not messagebox.askyesno("Arm motors", "This arms BOTH ESCs. Is the robot restrained, "
                     "props guarded, everyone clear, and an independent power cutoff ready?" + limit_note):
                 return
+            if self.front_mode == "climb":       # lock theta at the typed value, thrust from 0
+                self._climb_reset()
+                self.climb_target, self.climb_N = self._climb_inputs(), 0.0
+                self.link.set_climb_angle(self.climb_target[1])
             self.link.arm_escs()
             self.esc_state = "ARMING"
             self.arm_until = time.monotonic() + 3.0
@@ -607,7 +1018,7 @@ class WallPanel:
 
     def motor_off(self, index):
         """Set one motor to 0 right away. In an automatic sequence, stop everything instead."""
-        if self.auto and self.esc_state != "DISARMED":
+        if (self.auto or self.front_mode == "climb") and self.esc_state != "DISARMED":
             self.stop()
             self.status.set("Motor OFF during an automatic sequence: both ESCs disarmed.")
             return
@@ -647,7 +1058,7 @@ class WallPanel:
             self.esc_state = "ARMING"
             self.arm_until = time.monotonic() + 3.0
             for button in (self.flip_button, self.p_button,
-                           self.softfall_button, self.softfall_dry_button,
+                           self.softfall_button, self.softfall_dry_button, self.climb_button,
                            self.both_button, self.backout_button, self.imu_zero_button,
                            self.arm_button, self.free_arm_button):
                 button.configure(state="disabled")
@@ -656,9 +1067,10 @@ class WallPanel:
             self.status.set(str(error))
 
     def stop(self):
+        self._climb_reset()
         self.tracking = False
         self.free = False
-        was_p, log_path = self.auto in ("p", "softfall", *DRY_AUTOS), self.p_log_path
+        was_p, log_path = (self.auto in ("p", "softfall", *DRY_AUTOS) or self.front_mode == "climb"), self.p_log_path
         self.auto = None
         self._close_p_log()
         self.p_log_path = None
@@ -677,6 +1089,7 @@ class WallPanel:
         self.flip_button.configure(state=available)
         self.p_button.configure(state=available)
         self.softfall_button.configure(state=available)
+        self.climb_button.configure(state=available)
         self.softfall_dry_button.configure(state=available)
         self.both_button.configure(state=available)
         self.backout_button.configure(state=available)
@@ -699,6 +1112,7 @@ class WallPanel:
             self.flip_button.configure(state="disabled")
             self.p_button.configure(state="disabled")
             self.softfall_button.configure(state="disabled")
+            self.climb_button.configure(state="disabled")
             self.softfall_dry_button.configure(state="disabled")
             self.both_button.configure(state="disabled")
             self.backout_button.configure(state="disabled")
@@ -724,12 +1138,14 @@ class WallPanel:
                 self.flip_button.configure(state="normal")
                 self.p_button.configure(state="normal")
                 self.softfall_button.configure(state="normal")
+                self.climb_button.configure(state="normal")
                 self.softfall_dry_button.configure(state="normal")
                 self.both_button.configure(state="normal")
                 self.backout_button.configure(state="normal")
                 self.free_arm_button.configure(state="normal")
                 self.imu_zero_button.configure(state="normal")
                 self.status.set("Connected. Motors off. Save up-facing zeros, then click Flip-up or Both toward wall.")
+        self._show_wheel_zeros()
         if self.link and not self.link.closed:
             sample = self.link.latest
             if sample:
@@ -737,6 +1153,9 @@ class WallPanel:
                 try:
                     self.angle = self.imu_zero.angle(raw_pitch)
                     self.imu_text.set(f"IMU angle: {self.angle:.1f}°   (raw {raw_pitch:.1f}°)")
+                    if self.tracking and self.front_mode == "climb":   # on the wall counts as 90° everywhere
+                        self.imu_text.set(f"On the wall: counted as 90°   (IMU reads {self.angle:.1f}°)")
+                        self.angle = 90.0
                 except ValueError as error:
                     self.angle = float("nan")
                     self.imu_text.set("IMU angle: invalid")
@@ -746,7 +1165,8 @@ class WallPanel:
                 if self.tracking and ANGLE_MIN_DEG <= self.angle <= ANGLE_MAX_DEG:
                     try:
                         mode = self._mode_code()
-                        rear_us, front_us = self.zeros.track_pulses(self.angle, mode)
+                        rear_us, front_us = self.zeros.track_pulses(
+                            self.angle, mode, self.climb_target[1] if mode == "climb" else 0.0)
                         limit_note = ""
                         if mode == "backout":
                             theta = min(90.0, max(0.0, self.angle))
@@ -783,19 +1203,39 @@ class WallPanel:
                     if self.esc_state == "ARMING" and time.monotonic() >= self.arm_until:
                         self.esc_state = "ACTIVE"
                         if self.auto:
-                            self.auto_start = time.monotonic()
+                            self.auto_start = self.softfall_sent_s = time.monotonic()
                             if self.auto == "p":
                                 self._p_start_on_pi()
                             elif self.auto == "softfall":
                                 self._softfall_start_on_pi()
+                        elif self.front_mode == "climb":
+                            self.auto_start = self.climb_tick_s = time.monotonic()
+                            self._climb_start_log()
                         else:
                             for slider in self.thrust_sliders: slider.configure(state="normal")
                             self.status.set("Pi tracking wall; manual thrust sliders active. STOP disarms both ESCs.")
+                    if self.flipdown:
+                        self._flipdown_step()
+                    if self.auto == "p" and self.climb_handover:
+                        if self.link.climb_confirmed:
+                            self._climb_take_over()
+                        elif self.link.climb_refused or time.monotonic() - self.climb_handover_s > 1.0:
+                            reason = self.link.climb_refused or "the Pi did not answer; flip-up is still holding"
+                            if self.link.climb_refused:
+                                self.climb_handover = False     # no answer: keep waiting, never send a second request
+                            self.climb_message = (f"Not switched: {reason}", time.monotonic() + 2.5)
                     if self.auto == "p" and self.esc_state == "ACTIVE":
                         self._p_control()
+                        if time.monotonic() < self.climb_message[1]:
+                            self.status.set(self.climb_message[0])
+                        elif self.angle >= CLIMB_MIN_CHASSIS_DEG:
+                            self.status.set(f"On the wall at {self.angle:.0f}°, flip-up holding. Press HOLD (H) to switch to "
+                                            "wall climb. STOP or Esc to disarm.")
                     elif ((self.auto == "softfall" and self.esc_state == "ACTIVE")
                           or self.auto == "softfall_dry"):
                         self._softfall_control()
+                    elif self.front_mode == "climb" and self.esc_state == "ACTIVE":
+                        self._climb_control()
                     pi_owns_thrust = (self.auto and self.esc_state == "ACTIVE") or self.auto in DRY_AUTOS
                     if not pi_owns_thrust:  # Pi owns thrust in automatic modes
                         thrusts = [v.get() if self.esc_state == "ACTIVE" else 0.0 for v in self.thrust_vars]

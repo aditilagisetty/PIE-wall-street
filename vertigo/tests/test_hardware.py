@@ -155,3 +155,18 @@ def test_hardware_seek_uses_stored_commands_without_optimizer(monkeypatch):
     assert playback.state == "PAUSED"
     assert playback.elapsed() == .05
     assert all(x == "x" or x.endswith(" 0 0") for x in link.sent)
+
+
+def test_wheel_zero_commands_and_limits():
+    import pytest
+    from vertigo.hardware import HardwareError, PoweredPiLink
+    link = PoweredPiLink()
+    sent = []
+    link._send = sent.append
+    link.assert_safe = lambda: None
+    link.set_steer_zero(0, -4.5)
+    link.set_steer_zero(1, 2)
+    assert sent == ["z 3 -4.5", "z 4 2.0"]
+    for wheel, deg in ((2, 0), (0, 91), (1, float("nan"))):
+        with pytest.raises(HardwareError):
+            link.set_steer_zero(wheel, deg)
