@@ -17,6 +17,9 @@
   <div class="wrap">
     <div class="crumbs"><a href="index.html">Home</a> / Subsystems / Software</div>
     <h1>Software and Firmware</h1>
+    <nav class="subnav" aria-label="On this page">
+      <a href="#overview">Overview</a><a href="#controllers">Our controllers</a>
+    </nav>
     <div class="btns" style="margin-top: 16px;">
       <a class="btn primary" href="https://github.com/aditilagisetty/PIE-wall-street">All source code on GitHub</a>
     </div>
@@ -28,18 +31,43 @@
 <section id="overview">
   <div class="wrap">
     <h2>Overview</h2>
-    <p class="prose" style="margin-top: 16px;">The software stack of our project orchestrates communication between the various computers used in our system. Inputs and sensor readings travel between all of the computers enabling calculations and user interaction. The first computer in our stack is the user’s computer which, through ssh, connects to the Raspberry Pi, which through UART communicates with a Teensy 4.0 microcontroller. The user uses a locally hosted Python GUI to inform the Raspberry Pi of servo zero positions, desired thrust values, and desired servo angles for the manual controller. Additionally, when performing ground to wall transitions they can choose a mode to automatically set the servo angles for them. The Raspberry Pi, once informed of these values uses UART to communicate with the Teensy 4.0. The Teensy considers the provided values and then accordingly changes the frequencies of its GPIO pins to communicate with the ESCs and Servos. In order to make sure the connection of the Teensy is active, it sends a signal back to the Raspberry Pi.</p>
-    <div class="grid-2" style="grid-template-columns: 3fr 1fr; align-items: start; margin-top: 20px;">
+    <p class="prose" style="margin-top: 16px;">The software stack of our project orchestrates communication between the various computers used in our system. Inputs and sensor readings travel between all of the computers enabling calculations and user interaction. The first computer in our stack is the user’s computer which, through ssh, connects to the Raspberry Pi, which through USB communicates with a Teensy 4.0 microcontroller. The user uses a locally hosted Python GUI to inform the Raspberry Pi of servo zero positions, desired thrust values, and desired servo angles for the manual controller. Additionally, when performing ground to wall transitions they can choose a mode to automatically set the servo angles for them. The Raspberry Pi, once informed of these values uses USB to communicate with the Teensy 4.0. The Teensy considers the provided values and then accordingly changes the frequencies of its GPIO pins to communicate with the ESCs and Servos. In order to make sure the connection of the Teensy is active, it sends a signal back to the Raspberry Pi.</p>
+    <h3>System Architecture</h3>
+    <div class="grid-2" style="grid-template-columns: 3fr 1fr; align-items: start;">
       <figure class="media">
         <img src="media/system-diagram-software.png" alt="Software System Diagram">
         <figcaption>Software System Diagram</figcaption>
       </figure>
       <figure class="media"><img src="media/software-legend.png" alt="Legend for the software system diagram"></figure>
     </div>
-    <figure class="media narrow" style="margin-top: 24px;">
-      <img src="media/rig-control.png" alt="Rig control">
-      <figcaption>Rig control</figcaption>
+  </div>
+</section>
+
+<section id="controllers" class="tint">
+  <div class="wrap">
+    <h2>Our controllers</h2>
+    <div class="prose" style="margin-top: 16px;">
+      <h3 style="margin-top: 0;">Rig Control</h3>
+      <p>Rig Control was our first controller with a screen. We built it to run two props and two gimbals on a test bench over a USB cable, in place of typing commands into the Arduino Serial Monitor. From one window we could arm and stop the motors, set throttle and gimbal angles, watch live plots and record each run. We later added Wi-Fi, steering, and the IMU, and typed sequences of moves. Its limit was that every angle came from a person or a typed sequence, the controller was not autonomous. It showed the car's tilt but never reacted to it, and a flip needs a controller that does.</p>
+    </div>
+    <figure class="media narrow" style="margin-top: 20px;">
+      <img src="media/rig-control.png" alt="Rig Control">
+      <figcaption>Rig Control</figcaption>
     </figure>
+    <div class="prose">
+      <h3>Physics Based Control for Wall Flipups</h3>
+      <p>Our first attempt at creating a controller to flip the robot up onto the wall used a physics based model. We derived a second order nonlinear ordinary differential equation that represented our chassis using Lagrangian mechanics and attempted to use an optimizer to solve potential thrust and angle values that would allow for us to manipulate the chassis to various degrees. However, this was extremely computationally intensive, so intensive that we were unable to get it to work fast enough on our Pi Zero. We later switched the computation to occur on the computer and then send the information to the Pi Zero over ssh, however this too had too much delay and didn't work. This first attempt was a strong effort, but not functional.</p>
+      <h3>Final Wall Flipup Controller</h3>
+      <p>Our final software controller for the successful flipups you see in our demo videos comes from analyzing the forces on our system through free body diagrams and testing various theories. The first theory we had and tested was that if the chassis was at 45 degrees, simply pushing towards the wall with both motors would flatten it, and this turned out to be true. Thus, by simplifying drawing out a free body and intuitively thinking about the system in this state we were able to solve the latter half of the flip up problem. Then, starting from the floor, we decided to make the robot push directly upward using the front and forward with the back to keep it pressed on the wall as this would create a moment and the upward acceleration for the robot to get to the 45 degree state. However, this actually results in the robot overrotating and flipping backwards, as a result. We slightly skew the front motor inwards towards the wall up, but mainly facing up, until 45 degrees where it is entirely flattened.</p>
+      <h3>Wall Falloff Controller</h3>
+      <p>In order to get the robot off the wall, we essentially reversed the motions of our wall flip up controller, but changed values and timing to make sure the system successfully fell without falling down too hard. The major problem with this action is that falling down too hard results in our chassis and wheels snapping (and this happened many times). As a result, when flipping down, we start with the front propeller pushing into the wall slightly and use the back prop to pull it off of the wall, but then immediately ramp the front motor up to 17N of force to slow it down on the way down prior to disabling both motors once we reach 10 degrees.</p>
+      <h3>Wall Driveup Controller</h3>
+      <p>In order to drive up the wall, we face both motors 60 degrees up from being parallel with the wall so that they push in towards the wall and up, then thrust them with equal amounts of thrust.</p>
+      <h3>Floor drive panel</h3>
+      <p>The floor drive panel is for testing how the car drives in a straight line. We save one gimbal position for each prop, so that one pushes the car forward and the other pushes it back. Then we type a thrust in newtons for each motor and the car holds it. There is no feedback loop on purpose. The panel was made to find the smallest thrust that gets the car rolling. The “moving” button marks that moment in the log. The phone controller's starting gimbal positions came from this panel.</p>
+      <h3>RC style phone controller</h3>
+      <p>In order to drive the robot on the floor we built an RC style controller that can run on a phone web browser. The Raspberry Pi hosts a Python server to host the page and receives the stick positions over a WebSocket 20 times per second. It then passes it to the Teensy. We have a slider to control the throttle and when you let go of the slider, it goes back to zero. The right slider steers the front wheels. We use the IMU data to get a speed estimate of the robot and try to hold a target speed. Then when the slider is released, it brakes to go back to zero. The propellers stop automatically if the phone stops sending for 0.4 seconds, Teensy telemetry drops out or the stop button is pressed.</p>
+    </div>
   </div>
 </section>
 
