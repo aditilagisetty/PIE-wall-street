@@ -1119,7 +1119,7 @@ class App:
 
     def on_telemetry(self, line):
         parts = line.split(",")
-        if len(parts) not in (7, 8, 10, 13, 16):   # 16 = + raw X/Y/Z acceleration
+        if len(parts) not in (7, 8, 10, 13, 16, 17):   # 16 = + raw X/Y/Z acceleration, 17 = + pitch rate
             return
         try:
             ms = int(parts[1])
@@ -1128,7 +1128,7 @@ class App:
             steer = float(parts[7]) if len(parts) >= 8 else 0.0
             a21, a22 = (float(x) for x in parts[8:10]) if len(parts) >= 10 else (0.0, 0.0)
             pitch, roll, yaw = (float(x) for x in parts[10:13]) if len(parts) >= 13 else (math.nan,) * 3
-            ax, ay, az = (float(x) for x in parts[13:16]) if len(parts) == 16 else (math.nan,) * 3
+            ax, ay, az = (float(x) for x in parts[13:16]) if len(parts) >= 16 else (math.nan,) * 3
         except ValueError:
             return
         if self.t0_ms is None or ms < self.t0_ms:
