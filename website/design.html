@@ -91,10 +91,10 @@
       <p>We also considered using ODrive M8325 gimbal motors that were available to us for free. This would have significantly reduced our costs, however the motors were too heavy and had too low of a KV rating to spin our propellers fast enough.</p>
       <p>We ultimately chose the V3115 900KV motors because they satisfied our four main conditions: light weight, high thrust, lower current draw, and coming with propellers that were well suited for the motors. The motors also had published test data, allowing us to estimate the expected thrust and current draw before purchasing the motors. At $159.55 for two motors and propellers the motors were our most expensive purchase. However, we believe the cost is justified because of how important thrust was to the overall functionality of our car.</p>
     </div>
-    <figure class="media narrow" style="max-width: 460px; margin: 20px 0 0;">
-      <img src="media/thrust-test.jpg" alt="Thrust test stand">
-      <figcaption>Thrust test stand</figcaption>
-    </figure>
+    <div class="fig-set">
+      <figure class="media frame"><img src="media/thrust-scale-setup.jpg" alt="Initial Scale Thrust Testing Setup"><figcaption>Initial Scale Thrust Testing Setup</figcaption></figure>
+      <figure class="media frame"><img src="media/thrust-test.jpg" alt="Thrust test stand"><figcaption>Thrust test stand</figcaption></figure>
+    </div>
 
     <div class="prose">
       <h3>2. One Axis for Gimbal</h3>
@@ -104,6 +104,8 @@
     <div class="fig-set">
       <figure class="media frame"><img src="media/gimbal-damage-1.jpg" alt="Torn up gimbal pivot point front propeller movement"><figcaption>Torn up gimbal pivot point front propeller movement</figcaption></figure>
       <figure class="media frame"><img src="media/gimbal-damage-2.jpg" alt="Propeller damage from hitting gimbal pivot point"><figcaption>Propeller damage from hitting gimbal pivot point</figcaption></figure>
+      <figure class="media frame"><img src="media/n20-motor-mount.jpg" alt="N20 Motor Mount"><figcaption>N20 Motor Mount</figcaption></figure>
+      <figure class="media frame"><img src="media/n20-set-screw.jpg" alt="N20 Motor Set Screw Deformation"><figcaption>N20 Motor Set Screw Deformation</figcaption></figure>
     </div>
 
     <div class="prose">
@@ -121,6 +123,9 @@
       <h3>4. Steering &amp; Wheel Size</h3>
       <p>When creating our mechanical design, we wanted to give our robot more capabilities besides driving forward and backwards. We did this by implementing front wheel steering. This allows the robot to drive left and right both on the wall and on the ground. For the steering, we were initially deciding between a rack and pinion, and a steering knuckle. The rack and pinion is what a lot of cars use, but the design constraint for us is that we had very little width to work with to have a rack. We didn't have access to the entire wheel base, we only had about an inch and a half for each wheel. Therefore we went for a steering knuckle where we used aluminum wire as part of the rotating linkage. The aluminum wire helped to lightweight the steering system. Our linkage length was 1.5 inches. This length was chosen to be relatively small but not too small where the linkages are bumping into each other.</p>
       <p>The second design decision we made when it came to wheels was the diameter of the wheels. Again, for weight reasons we kept these relatively small, but they needed to be large enough so the gimbal could rotate a full 360. Originally, our outer diameter was 7.4in, which was enough for the gimbal to fully rotate when on the ground. However, when we were testing on the wall, the edge of the gimbal was hitting the ground. To fix this we increased our wheel diameter to 7.9 inches.</p>
+    </div>
+    <div class="fig-set">
+      <figure class="media frame"><img src="media/wheel-iterations.jpg" alt="Wheel Iterations"><figcaption>Wheel Iterations</figcaption></figure>
     </div>
 
     <div class="tabs-h" style="margin-top: 48px;"><span class="pill">Electrical</span></div>
