@@ -1,0 +1,14 @@
+[Unit]
+Description=Wall Street car: phone RC controller web page (talks to pi_bridge)
+After=network-online.target pi_bridge.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/pi/pi_bridge/rc_server.py
+WorkingDirectory=/home/pi/pi_bridge
+Restart=always
+RestartSec=2
+User=pi
+
+[Install]
+WantedBy=multi-user.target

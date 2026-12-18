@@ -1,0 +1,2 @@
+# Allow local plugdev users to upload to a Teensy HalfKay bootloader.
+SUBSYSTEM=="usb", ATTR{idVendor}=="16c0", ATTR{idProduct}=="0478", GROUP:="plugdev", MODE:="0660"
