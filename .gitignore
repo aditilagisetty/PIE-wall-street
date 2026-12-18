@@ -1,4 +1,12 @@
 build/
+experiments/
+vertigo/calibration.json
+vertigo/servo_pulses.json
+vertigo/imu_reference.json
+vertigo/wall_servo_zeros.json
+vertigo/wall_imu_zero.json
+vertigo/logs/
+.venv/
 
 # Python
 __pycache__/
@@ -10,3 +18,7 @@ _autosave-*
 *-backups/
 fp-info-cache
 *.kicad_prl
+
+# RC controller: holds the access code
+pi_bridge/rc_config.json
+pi_bridge/drive_logs/

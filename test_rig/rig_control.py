@@ -41,17 +41,9 @@ Keyboard controls (click on the app window first so it gets your key presses):
                     If the gimbals are at different angles, both move by the
                     same amount (the gap between them stays).
 
-    W / S           Hold to move both gimbals' inner axis (W = positive,
-                    S = negative), TILT_RATE degrees per second. Shift = slow.
-
     I               Zero the IMU here (hold the car still 1 s).
 
-    Q / E           Hold to steer the front wheels (Q = negative, E = positive),
-                    STEER_RATE degrees per second. Hold Shift too for slow.
-
-    C               Center the steering (wheels straight, 0).
-
-    L               Level the gimbals (both axes back to 0).
+    L               Center both gimbals at their saved zeros.
 
     R               Start recording to a CSV file in the logs folder.
                     Press R again to stop and save.
@@ -66,20 +58,21 @@ Power modes (pick one above the power slider):
                 MOTOR_CURVE. No current sensor, so this is an estimate.
     Put your own RCBenchmark numbers in MOTOR_CURVE to match your motors.
 
-Props, outer axis, inner axis: each has three sliders.
+Props and the two directly driven gimbals each have three sliders.
     "Both ..." sets both to the same value.
     "Prop 1" / "Prop 2" or "Gimbal 1" / "Gimbal 2" set just that one.
     Same angle = both props tilt the same way. The Teensy flips gimbal 2
-    (both axes) for you, since it's mounted on the other side of the car.
-    Outer axis = the main gimbal servo (SV1/SV2); inner axis = the 2nd servo
-    on each gimbal (SV3/SV4).
+    for you, since it's mounted on the other side of the car.
+    Rear gimbal is on Teensy pin 1 and front gimbal is on pin 0. No inner-axis or
+    steering servos are connected in this build.
 To go to an exact value, type it in the box next to the slider and press
 Enter (or Set). The Teensy glides there smoothly; it never jumps.
 
 Sequence box (under the sliders):
     One step per line, held for its seconds, then the next step:
-        seconds, outer, inner, prop                                (both the same)
-        seconds, outer1, outer2, inner1, inner2, prop1, prop2      (each its own)
+        seconds, outer, 0, prop                         (both the same)
+        seconds, outer1, outer2, 0, 0, prop1, prop2      (each its own)
+    Inner-axis fields are required by the protocol but have no output here.
     Commas or spaces; "#" starts a comment; a header row is skipped.
     Prop numbers are in the unit picked above the power sliders (us, %, A or
     rpm), checked when you press Play. Import file... loads a .csv / .txt.
@@ -95,17 +88,17 @@ pitch_deg / roll_deg / yaw_deg.
 
 IMU (big readout at the top, also on the angle graph):
     Zero here     pitch/roll/yaw become 0 where the car sits now (hold still
-                  1 s). Saved on the Teensy.
+                  1 s). Pitch/roll reference is saved on the Teensy; yaw is
+                  relative to this session and resets after power cycling.
     True zero     forget "Zero here": pitch/roll measured from real level
                   (gravity). Right only if the IMU board is mounted flat.
-
-Steering (front wheels):
-    0 = straight, - turns one way, + turns the other
 
 Graphs always run live (last PLOT_SECONDS). Data is only saved to CSV
 while recording (R or "Start recording").
 
 Gimbal zero (each gimbal set on its own):
+    "Save current servo positions as zero (both)" captures the currently
+    commanded positions without moving the servos and saves them on the Teensy.
     In the "Gimbal zero" box, type an angle for gimbal 1 or 2 and press Set
     (or Enter). The gimbal moves there, and that spot becomes its new 0.
     -/+ nudge it by ZERO_STEP. The Teensy saves the zeros, so they stay
@@ -138,11 +131,13 @@ from matplotlib.figure import Figure
 # Settings 
 
 BAUD = 115200
-PI_HOST = "192.168.34.135"         # Pi's IP on OLIN-DEVICES (hotspot fallback: "10.42.0.1")
+PI_HOST = "192.168.34.135"         # Pi address shown in the dashboard
+PI_TUNNEL_HOST = "127.0.0.1"        # localhost end of the SSH tunnel
 PI_PORT = 8765                     # same as TCP_PORT in pi_bridge.py
-WIFI_CHOICE = "Wi-Fi: Pi (address in the Pi IP box)"
+WIFI_CHOICE = ("Pi via SSH tunnel" if os.environ.get("WALLSTREET_TRANSPORT") == "pi_ssh"
+               else "Wi-Fi: Pi (address in the Pi IP box)")
 SEND_EVERY_MS = 20                 # how often to send commands
-MAX_THROTTLE_PCT = 40              # max throttle (raise later)
+MAX_THROTTLE_PCT = 100             # ESC pulse command range: 1000-2000 us
 GIMBAL_LIMIT_DEG = 150             # max tilt (servo does 300 deg total = +-150)
 AXIS2_LIMIT_DEG = 150              # max 2nd-axis angle (match test_rig.ino)
 PLOT_SECONDS = 30                  # seconds shown on the graphs
@@ -240,9 +235,10 @@ MODES = {
 
 SEQ_EXAMPLE = (
     "# one step per line. 4 numbers = both the same:\n"
-    "#   seconds, outer, inner, prop\n"
+    "#   seconds, outer, 0, prop\n"
     "# or 7 numbers = each one on its own:\n"
-    "#   seconds, outer1, outer2, inner1, inner2, prop1, prop2\n"
+    "#   seconds, outer1, outer2, 0, 0, prop1, prop2\n"
+    "# inner-axis fields are unused in this two-servo build\n"
     "# prop is in the unit picked above (us / % / A / rpm)\n"
     "2, 0, 0, 1000\n"
     "3, 20, 0, 1150\n"
@@ -336,7 +332,8 @@ FIELDS = ["time_s", "gimbal1_deg", "gimbal2_deg", "axis2_1_deg", "axis2_2_deg",
           "esc1_us", "esc2_us", "armed",
           "rpm1_est", "rpm2_est",
           "thrust1_g_est", "thrust2_g_est", "amps1_est", "amps2_est",
-          "pitch_deg", "roll_deg", "yaw_deg", "seq_step"]
+          "pitch_deg", "roll_deg", "yaw_deg",
+          "accel_x_g", "accel_y_g", "accel_z_g", "seq_step"]
 
 
 class App:
@@ -364,6 +361,13 @@ class App:
         self._bind_keys()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
 
+        if os.environ.get("WALLSTREET_TRANSPORT") == "pi_ssh":
+            self.port_var.set(WIFI_CHOICE)
+            if os.environ.get("WALLSTREET_AUTOCONNECT", "1") != "0":
+                root.after(100, self.toggle_connect)
+        elif getattr(self, "teensy_usb_port", None):
+            root.after(100, self.toggle_connect)
+
         self.root.after(SEND_EVERY_MS, self.tick_control)
         self.root.after(20, self.tick_read)
         self.plot_dirty = True
@@ -380,11 +384,16 @@ class App:
         self.port_box = ttk.Combobox(top, textvariable=self.port_var, width=28, state="readonly")
         self.port_box.pack(side="left", padx=4)
         ttk.Button(top, text="Refresh", command=self.refresh_ports).pack(side="left")
-        ttk.Label(top, text="Pi IP").pack(side="left", padx=(8, 0))
+        ssh_mode = os.environ.get("WALLSTREET_TRANSPORT") == "pi_ssh"
+        ttk.Label(top, text="Pi IP (SSH)" if ssh_mode else "Pi IP").pack(side="left", padx=(8, 0))
         self.pi_host_var = tk.StringVar(value=PI_HOST)   # used when the Wi-Fi port is picked
-        ttk.Entry(top, textvariable=self.pi_host_var, width=15).pack(side="left", padx=4)
+        ttk.Entry(top, textvariable=self.pi_host_var, width=15,
+                  state="readonly" if ssh_mode else "normal").pack(side="left", padx=4)
         self.connect_btn = ttk.Button(top, text="Connect", command=self.toggle_connect)
         self.connect_btn.pack(side="left", padx=4)
+
+        ttk.Label(self.root, text="Direct servo outputs: rear gimbal = Teensy pin 1, front gimbal = pin 0. Inner axis and steering are not connected.",
+                  padding=(6, 2)).pack(anchor="w")
 
         self.stop_btn = tk.Button(top, text="STOP  (Space)", bg="#c62828", fg="white",
                                   font=("Segoe UI", 11, "bold"), command=self.stop, width=14)
@@ -404,8 +413,13 @@ class App:
         self.roll_lbl.pack(side="left", padx=(10, 0))
         self.yaw_lbl = ttk.Label(imu_bar, text="yaw --", font=("Consolas", 11))
         self.yaw_lbl.pack(side="left", padx=(10, 0))
-        ttk.Button(imu_bar, text="Zero here  (I)", command=self.zero_imu).pack(side="left", padx=(16, 4))
+        ttk.Button(imu_bar, text="Save IMU zero here  (I)", command=self.zero_imu).pack(side="left", padx=(16, 4))
         ttk.Button(imu_bar, text="True zero (real level)", command=self.true_zero_imu).pack(side="left", padx=4)
+
+        accel_bar = ttk.Frame(self.root, padding=(6, 0, 6, 4))
+        accel_bar.pack(fill="x")
+        self.accel_lbl = ttk.Label(accel_bar, text="Acceleration: X --  Y --  Z -- g", font=("Consolas", 12))
+        self.accel_lbl.pack(side="left")
 
         body = ttk.Frame(self.root, padding=6)
         body.pack(fill="both", expand=True)
@@ -450,16 +464,12 @@ class App:
         self.tilt_lbl = ttk.Label(obox, text="0 deg", font=("Consolas", 8))
         self.tilt_lbl.pack(anchor="w")
 
-        # Inner axis (2nd servo on each gimbal; the Teensy mirrors gimbal 2)
-        ibox = ttk.LabelFrame(sliders, text="Inner axis (deg)   keys: W / S", padding=4)
-        ibox.pack(anchor="w", fill="x", pady=(0, 6))
+        # Keep protocol fields at zero; this build has no inner-axis servos.
         self.axis2_var = tk.DoubleVar(value=0)
         self.a2_vars = [tk.DoubleVar(value=0), tk.DoubleVar(value=0)]
-        self.axis2_entry_var, self.a2_entry_vars = self._slider_group(
-            ibox, ["Both gimbals", "Gimbal 1", "Gimbal 2"], self.axis2_var, self.a2_vars,
-            -AXIS2_LIMIT_DEG, AXIS2_LIMIT_DEG, self.set_axis2_both,
-            self.set_axis2_from_box, self.set_axis2_one_from_box)
-        ttk.Button(sliders, text="Level gimbals (both axes to 0)   L",
+        self.axis2_entry_var = tk.StringVar()
+        self.a2_entry_vars = [tk.StringVar(), tk.StringVar()]
+        ttk.Button(sliders, text="Center gimbals   L",
                    command=self.level_gimbals).pack(anchor="w", pady=(0, 6))
 
         # Sequence: steps of (seconds, angles, prop) played in order
@@ -479,23 +489,23 @@ class App:
         self.seq_lbl = ttk.Label(sbox, text="", font=("Consolas", 8))
         self.seq_lbl.pack(anchor="w")
 
-        # Steering: one angle for both front wheels (Teensy code mirrors steer 2)
-        ttk.Label(controls, text=f"Steering (deg, 0 = straight, max {STEER_LIMIT_DEG})").pack(anchor="w")
+        # Keep steering protocol field at zero; no steering servos are connected.
         self.steer_var = tk.DoubleVar(value=0)
-        ttk.Scale(controls, from_=-STEER_LIMIT_DEG, to=STEER_LIMIT_DEG, variable=self.steer_var,
-                  orient="horizontal", length=240).pack(anchor="w")
-        self.steer_entry_var = self._value_box(controls, self.set_steer_from_box)
-        ttk.Button(controls, text="Center steering", command=lambda: self.steer_var.set(0)).pack(anchor="w", pady=(2, 10))
+        self.steer_entry_var = tk.StringVar()
 
         zbox = ttk.LabelFrame(controls, text="Zero (deg from servo middle)", padding=4)
         zbox.pack(anchor="w", fill="x", pady=(0, 10))
+        ttk.Button(zbox, text="Save current servo positions as zero (both)",
+                   command=self.save_servo_zeros_here).pack(anchor="w", pady=(0, 5))
         self.zero_vars = []
         for i, name in enumerate(ZERO_NAMES):
+            var = tk.StringVar(value="?")
+            self.zero_vars.append(var)
+            if i >= 2:
+                continue  # only the two direct gimbal servos have outputs
             row = ttk.Frame(zbox)
             row.pack(anchor="w", pady=1)
             ttk.Label(row, text=name, width=8).pack(side="left")
-            var = tk.StringVar(value="?")
-            self.zero_vars.append(var)
             ent = ttk.Entry(row, textvariable=var, width=7)
             ent.pack(side="left", padx=2)
             ent.bind("<Return>", lambda e, n=i: self.set_zero(n))
@@ -506,8 +516,8 @@ class App:
         ttk.Label(controls, font=("Consolas", 8), justify="left", text=(
             "Keys (click this window first), Shift = slow\n"
             " Space/Esc STOP   A arm    R record\n"
-            " Up/Down props    Left/Right outer   W/S inner\n"
-            " Q/E steer   C center   L level   I zero IMU")).pack(anchor="w")
+            " Up/Down props    Left/Right gimbals\n"
+            " L center gimbals   I zero IMU")).pack(anchor="w")
 
         ttk.Separator(controls).pack(fill="x", pady=6)
         brow = ttk.Frame(controls)
@@ -710,8 +720,6 @@ class App:
             "<KeyPress-R>": self.toggle_record,
             "<KeyPress-l>": self.level_gimbals,
             "<KeyPress-L>": self.level_gimbals,
-            "<KeyPress-c>": lambda: self.steer_var.set(0),
-            "<KeyPress-C>": lambda: self.steer_var.set(0),
             "<KeyPress-i>": self.zero_imu,
             "<KeyPress-I>": self.zero_imu,
         }
@@ -729,11 +737,6 @@ class App:
                 for widget in (self.root, self.port_box):   # port_box: don't let the dropdown grab arrows
                     widget.bind(f"<{mod}KeyPress-{key}>", lambda e, k=key: self._arrow(e, k, True))
                     widget.bind(f"<{mod}KeyRelease-{key}>", lambda e, k=key: self._arrow(e, k, False))
-        # Q / E: steer, W / S: 2nd axis, while held
-        for key in ("q", "e", "Q", "E", "w", "s", "W", "S"):
-            name = key.lower()
-            self.root.bind(f"<KeyPress-{key}>", lambda e, k=name: self._arrow(e, k, True))
-            self.root.bind(f"<KeyRelease-{key}>", lambda e, k=name: self._arrow(e, k, False))
         for key in ("Shift_L", "Shift_R"):
             self.root.bind(f"<KeyPress-{key}>", lambda e: setattr(self, "shift", True))
             self.root.bind(f"<KeyRelease-{key}>", lambda e: setattr(self, "shift", False))
@@ -775,18 +778,6 @@ class App:
             for g in self.g_vars:
                 g.set(min(GIMBAL_LIMIT_DEG, max(-GIMBAL_LIMIT_DEG, g.get() + step)))
             self.tilt_var.set(sum(g.get() for g in self.g_vars) / 2)
-        ax2 = ("w" in self.held) - ("s" in self.held)
-        if ax2:
-            rate = TILT_RATE_SLOW if self.shift else TILT_RATE
-            step = ax2 * rate * dt
-            for a in self.a2_vars:
-                a.set(min(AXIS2_LIMIT_DEG, max(-AXIS2_LIMIT_DEG, a.get() + step)))
-            self.axis2_var.set(sum(a.get() for a in self.a2_vars) / 2)
-        steer = ("e" in self.held) - ("q" in self.held)
-        if steer:
-            rate = STEER_RATE_SLOW if self.shift else STEER_RATE
-            v = self.steer_var.get() + steer * rate * dt
-            self.steer_var.set(min(STEER_LIMIT_DEG, max(-STEER_LIMIT_DEG, v)))
         self.root.after(KEY_TICK_MS, self.tick_keys)
 
     def log(self, text):
@@ -800,10 +791,13 @@ class App:
     def refresh_ports(self):
         ports = list(serial.tools.list_ports.comports())
         names = [f"{p.device} - {p.description}" for p in ports]
+        self.teensy_usb_port = next((n for p, n in zip(ports, names)
+                                     if p.vid == 0x16C0 and p.pid == 0x0483), None)
         self.port_box["values"] = names + [WIFI_CHOICE]
         if not self.port_var.get():
             # Pick the Teensy if we can spot it, else Wi-Fi
-            pick = next((n for n in names if any(k in n for k in ("Teensy", "USB"))), WIFI_CHOICE)
+            pick = self.teensy_usb_port or next(
+                (n for n in names if any(k in n for k in ("Teensy", "USB"))), WIFI_CHOICE)
             self.port_var.set(pick)
 
     def toggle_connect(self):
@@ -814,17 +808,18 @@ class App:
             messagebox.showwarning("Rig Control", "Pick a port first.")
             return
         if self.port_var.get() == WIFI_CHOICE:
-            host = self.pi_host_var.get().strip() or PI_HOST
+            host = (PI_TUNNEL_HOST if os.environ.get("WALLSTREET_TRANSPORT") == "pi_ssh"
+                    else self.pi_host_var.get().strip() or PI_HOST)
             port = f"{host}:{PI_PORT}"
             self.log(f"connecting to the Pi at {port}...")
             self.root.update_idletasks()
             try:
                 self.link = NetLink(host, PI_PORT)
             except OSError as e:
-                messagebox.showerror("Rig Control", f"Couldn't reach the Pi at {port}.\n\n{e}\n\n"
-                                     "Is the Pi powered and on the same Wi-Fi as this laptop?\n"
-                                     "Check the Pi IP box (OLIN-DEVICES: see wallstreet/LAST_IP.txt\n"
-                                     "on the Pi's SD card; on its WallStreetCar hotspot: 10.42.0.1).")
+                hint = ("Check the SSH tunnel and Pi bridge."
+                        if os.environ.get("WALLSTREET_TRANSPORT") == "pi_ssh" else
+                        "Check the Pi IP box and Wi-Fi connection.")
+                messagebox.showerror("Rig Control", f"Couldn't reach the Pi at {port}.\n\n{e}\n\n{hint}")
                 return
         else:
             port = self.port_var.get().split(" - ")[0]
@@ -983,7 +978,7 @@ class App:
                                     f"{total:5.1f} s total")
 
     def zero_imu(self):
-        """Make the car's current pitch, roll and yaw = 0 (Teensy measures for 1 s; keep it still)."""
+        """Save pitch/roll zero; yaw zero lasts until the next reboot."""
         if not self.link:
             self.log("connect first")
             return
@@ -993,10 +988,26 @@ class App:
         self.link.send("i")
         self.root.focus_set()
 
+    def save_servo_zeros_here(self):
+        """Save the two current commanded servo positions as their new zeros."""
+        if not self.link:
+            self.log("connect first")
+            return
+        if self.armed:
+            messagebox.showwarning("Rig Control", "Stop the props before saving servo zeros.")
+            return
+        self.link.send("Z")
+        self.set_both(0)  # keep the servos at the captured positions on the next command
+        self.log("saving current commanded servo positions as zero...")
+        self.root.focus_set()
+
     def true_zero_imu(self):
         """Forget the 'zero here' so pitch/roll are from real level (gravity). Assumes the IMU is mounted flat."""
         if not self.link:
             self.log("connect first")
+            return
+        if self.armed:
+            messagebox.showwarning("Rig Control", "Stop the props before changing the IMU reference.")
             return
         if not messagebox.askyesno("Rig Control", "Use true zero?\n\nPitch and roll will be measured from real level "
                                    "(gravity) instead of where you last pressed 'Zero here'.\n"
@@ -1031,6 +1042,9 @@ class App:
         """Send zero i (gimbal 1, gimbal 2, steer 1, steer 2) to the Teensy (it saves it)."""
         if not self.link:
             self.log("connect first")
+            return
+        if self.armed:
+            messagebox.showwarning("Rig Control", "Stop the props before changing servo zeros.")
             return
         try:
             deg = float(self.zero_vars[i].get()) + nudge
@@ -1105,7 +1119,7 @@ class App:
 
     def on_telemetry(self, line):
         parts = line.split(",")
-        if len(parts) not in (7, 8, 10, 13):   # 8 = + steering, 10 = + 2nd axis, 13 = + IMU
+        if len(parts) not in (7, 8, 10, 13, 16):   # 16 = + raw X/Y/Z acceleration
             return
         try:
             ms = int(parts[1])
@@ -1113,7 +1127,8 @@ class App:
             armed = parts[6] == "1"
             steer = float(parts[7]) if len(parts) >= 8 else 0.0
             a21, a22 = (float(x) for x in parts[8:10]) if len(parts) >= 10 else (0.0, 0.0)
-            pitch, roll, yaw = (float(x) for x in parts[10:13]) if len(parts) == 13 else (math.nan,) * 3
+            pitch, roll, yaw = (float(x) for x in parts[10:13]) if len(parts) >= 13 else (math.nan,) * 3
+            ax, ay, az = (float(x) for x in parts[13:16]) if len(parts) == 16 else (math.nan,) * 3
         except ValueError:
             return
         if self.t0_ms is None or ms < self.t0_ms:
@@ -1127,7 +1142,9 @@ class App:
                "rpm1_est": round(estimate_rpm(t1)), "rpm2_est": round(estimate_rpm(t2)),
                "thrust1_g_est": round(estimate_thrust_g(t1)), "thrust2_g_est": round(estimate_thrust_g(t2)),
                "amps1_est": round(estimate_amps(t1), 2), "amps2_est": round(estimate_amps(t2), 2),
-               "pitch_deg": pitch, "roll_deg": roll, "yaw_deg": yaw, "seq_step": self.seq_step}
+               "pitch_deg": pitch, "roll_deg": roll, "yaw_deg": yaw,
+               "accel_x_g": ax, "accel_y_g": ay, "accel_z_g": az,
+               "seq_step": self.seq_step}
         self.latest = row
         self.history.append(row)
         self.plot_dirty = True
@@ -1167,6 +1184,11 @@ class App:
             self.pitch_lbl.configure(text=f"pitch {r['pitch_deg']:+6.1f}°")
             self.roll_lbl.configure(text=f"roll {r['roll_deg']:+6.1f}°")
             self.yaw_lbl.configure(text=f"yaw {r['yaw_deg']:+.1f}° (drifts)\n+pitch = nose up, +roll = right down")
+        if r and self.link and math.isfinite(r["accel_x_g"]):
+            self.accel_lbl.configure(text=(f"Acceleration (g): X {r['accel_x_g']:+.3f}  "
+                                           f"Y {r['accel_y_g']:+.3f}  Z {r['accel_z_g']:+.3f}"))
+        else:
+            self.accel_lbl.configure(text="Acceleration (g): X --  Y --  Z --")
         if r:
             lines += ["",
                       f"outer 1/2:  {r['gimbal1_deg']:+.1f} / {r['gimbal2_deg']:+.1f} deg",
