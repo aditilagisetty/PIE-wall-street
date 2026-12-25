@@ -25,7 +25,7 @@ const NAV = [
 ];
 
 const REPO = 'https://github.com/aditilagisetty/PIE-wall-street';
-const CAD = 'https://cad.onshape.com/documents/d01300b0be400caf5ba0e453/w/da5e24c2c47a5487e094c22f/e/ead0103faedd3d43228e036a?renderMode=0&uiState=6b1f003d8779f6ed2338437c';
+const CAD = 'https://cad.onshape.com/documents/d01300b0be400caf5ba0e453/w/da5e24c2c47a5487e094c22f/e/36a114b08eb672235acaaba4';
 
 // Team logo (drawn by Aditi). The footer is dark, so it uses the light version.
 const MARK = '<img class="brand-mark" src="media/logo.png" alt="">';
